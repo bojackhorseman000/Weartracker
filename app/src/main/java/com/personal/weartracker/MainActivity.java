@@ -24,6 +24,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         if (state != null) pendingExport = state.getString("pendingExport");
         web = new WebView(this);
+        web.setBackgroundColor(android.graphics.Color.BLACK);
         setContentView(web);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
