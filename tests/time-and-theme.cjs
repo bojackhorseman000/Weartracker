@@ -40,3 +40,10 @@ run("d.logs=[{id:'past',cat:'c0',start:n-240000,end:n-120000,note:''}]");
 assert.throws(()=>run("editEntry('active','c1',n-180000,null,'',n)"),/çakışıyor/);
 assert.equal(run("d.active.cat"),'c2');
 console.log('Active record edits, open ends, notes, completion and collision tests passed.');
+
+run("d=defaults();d.logs=[{id:'a',cat:'c0',start:n-120000,end:n-60000},{id:'b',cat:'c1',start:n-60000,end:n+60000}];d.active=null");
+assert.equal(run("sum(totals(n-180000,n+120000,n))"),120000);
+assert.equal(run("totals(n-180000,n+120000,n).find(c=>c.id==='c1').ms"),60000);
+assert.equal(run("sum(totals(n+1000,n+120000,n))"),0);
+assert.ok(html.includes('class="navglyph"')&&html.includes('prefers-reduced-motion'));
+console.log('Optimized totals and interface checks passed.');
