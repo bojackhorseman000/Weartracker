@@ -1,5 +1,5 @@
 plugins { id 'com.android.application' }
 android { namespace 'com.personal.weartracker'; compileSdk 35
- defaultConfig { applicationId 'com.personal.weartracker'; minSdk 26; targetSdk 34; versionCode 4; versionName '1.1.1' }
+ defaultConfig { applicationId 'com.personal.weartracker'; minSdk 26; targetSdk 34; versionCode 5; versionName '1.2' }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }

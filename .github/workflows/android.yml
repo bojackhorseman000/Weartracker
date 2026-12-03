@@ -43,6 +43,16 @@ jobs:
             echo "::error::Unexpected signing certificate."
             exit 1
           fi
+      - name: Check application JavaScript syntax
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("app/src/main/assets/index.html").read_text()
+          script = re.search(r"<script>(.*?)</script>", html, re.S).group(1)
+          Path("/tmp/weartracker.js").write_text(script)
+          PY
+          node --check /tmp/weartracker.js
       - run: gradle --no-daemon :app:assembleDebug
       - name: Verify APK signing
         run: '"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk'
