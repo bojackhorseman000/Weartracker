@@ -48,7 +48,7 @@ assert.equal(run("sum(totals(n+1000,n+120000,n))"),0);
 assert.ok(html.includes('class="navglyph"')&&html.includes('prefers-reduced-motion'));
 console.log('Optimized totals and interface checks passed.');
 
-run("d=defaults();d.focus.settings.work=1;focusReady('work')");
+run("d=defaults();d.focus.settings.track=true;d.focus.settings.work=1;focusReady('work')");
 assert.equal(run("focusStart(n)"),true);
 assert.equal(run("d.active.cat"),'c6');
 assert.equal(run("focusAdvance(n+120000,false)"),true);
@@ -65,3 +65,20 @@ run("d=defaults();d.focus.settings.every=1;d.focus.settings.work=1;focusReady('w
 assert.equal(run("d.focus.phase"),'long');
 assert.equal(run("validate(d).focus.status"),'ready');
 console.log('Focus timing, pause, long break and backup checks passed.');
+
+run("d=defaults();d.active={cat:'c3',start:n-60000,note:'manual'};d.focus.settings.work=1;focusReady('work')");
+assert.equal(run("d.focus.settings.track"),false);
+assert.equal(run("focusStart(n)"),true);
+assert.equal(run("d.active.cat"),'c3');
+assert.equal(run("d.focus.link"),null);
+assert.equal(run("focusAdvance(n+60000,false)"),true);
+assert.equal(run("d.active.cat"),'c3');
+assert.equal(run("d.logs.length"),0);
+run("focusStart(n+60000);focusPause(n+70000);focusReset(n+80000)");
+assert.equal(run("d.active.cat"),'c3');
+assert.equal(run("d.logs.length"),0);
+assert.equal(run("validate(d).focus.settings.track"),false);
+run("d=defaults();d.logs=[{id:'planned',cat:'c0',start:n-1000,end:n+120000,note:''}]");
+assert.equal(run("focusStart(n)"),true);
+assert.equal(run("d.active"),null);
+console.log('Independent focus timer preserves manual tracking and works during planned entries.');
