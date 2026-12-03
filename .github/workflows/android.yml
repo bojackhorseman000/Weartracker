@@ -24,7 +24,22 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Restore persistent APK signing key
+        env:
+          SIGNING_KEY_B64: ${{ secrets.WEARTRACKER_SIGNING_KEY }}
+        shell: bash
+        run: |
+          if [[ -z "$SIGNING_KEY_B64" ]]; then
+            echo "::error::Add the WEARTRACKER_SIGNING_KEY repository secret before building."
+            exit 1
+          fi
+          umask 077
+          mkdir -p "$HOME/.android"
+          printf '%s' "$SIGNING_KEY_B64" | base64 --decode > "$HOME/.android/debug.keystore"
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey > /dev/null
       - run: gradle --no-daemon :app:assembleDebug
+      - name: Verify APK signing
+        run: '"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk'
       - uses: actions/upload-artifact@v4
         with:
           name: WearTracker-APK
