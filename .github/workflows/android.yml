@@ -24,31 +24,23 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Restore persistent APK signing key
+      - name: Restore encrypted persistent signing key
         env:
-          SIGNING_KEY_B64: ${{ secrets.WEARTRACKER_SIGNING_KEY }}
+          SIGNING_PASSWORD: ${{ secrets.WEARTRACKER_SIGNING_PASSWORD }}
         shell: bash
         run: |
-          if [[ -z "$SIGNING_KEY_B64" ]]; then
-            echo "::error::Add the WEARTRACKER_SIGNING_KEY repository secret before building."
+          SIGNING_PASSWORD="$(printf '%s' "$SIGNING_PASSWORD" | tr -d '[:space:]')"
+          if [[ ! "$SIGNING_PASSWORD" =~ ^[0-9a-f]{48}$ ]]; then
+            echo "::error::Add the 48-character WEARTRACKER_SIGNING_PASSWORD repository secret."
             exit 1
           fi
+          export SIGNING_PASSWORD
           umask 077
           mkdir -p "$HOME/.android"
-          python3 - <<'PY'
-          import base64, binascii, os, pathlib, unicodedata
-          raw = os.environ["SIGNING_KEY_B64"]
-          clean = "".join(c for c in raw if not c.isspace() and unicodedata.category(c) != "Cf")
-          try:
-              data = base64.b64decode(clean, validate=True)
-          except (ValueError, binascii.Error):
-              raise SystemExit("::error::Signing secret is not valid Base64. Copy the complete original key file without additional text.")
-          pathlib.Path.home().joinpath(".android/debug.keystore").write_bytes(data)
-          PY
-          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey > /dev/null
+          printf '%s' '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' | base64 --decode | openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -md sha256 -pass env:SIGNING_PASSWORD -out "$HOME/.android/debug.keystore"
           fingerprint=$(keytool -exportcert -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | sha256sum | cut -d' ' -f1)
           if [[ "$fingerprint" != "9ed70bfb88c176f84a6c38e1cc5f45e1bc9d92e401bec392a873fb67091866b6" ]]; then
-            echo "::error::Signing key does not match the original WearTracker certificate."
+            echo "::error::Unexpected signing certificate."
             exit 1
           fi
       - run: gradle --no-daemon :app:assembleDebug
