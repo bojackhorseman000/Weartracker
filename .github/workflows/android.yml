@@ -54,6 +54,7 @@ jobs:
           Path("/tmp/weartracker.js").write_text(script)
           PY
           node --check /tmp/weartracker.js
+          node tests/time-and-theme.cjs
       - run: gradle --no-daemon :app:assembleDebug
       - name: Verify final APK signing certificate
         shell: bash

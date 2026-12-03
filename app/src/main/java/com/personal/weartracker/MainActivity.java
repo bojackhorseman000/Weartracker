@@ -24,7 +24,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         if (state != null) pendingExport = state.getString("pendingExport");
         web = new WebView(this);
-        web.setBackgroundColor(android.graphics.Color.BLACK);
+        applyNativeTheme(getPreferences(MODE_PRIVATE).getBoolean("lightTheme", false));
         setContentView(web);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
@@ -41,7 +41,18 @@ public class MainActivity extends Activity {
         web.loadUrl("file:///android_asset/index.html" + (watch ? "?watch=1" : ""));
     }
     @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); if (pendingExport != null && pendingExport.length() < 100000) out.putString("pendingExport", pendingExport); }
+    private void applyNativeTheme(boolean light) {
+        int bg = light ? android.graphics.Color.WHITE : android.graphics.Color.BLACK;
+        web.setBackgroundColor(bg);
+        getWindow().setStatusBarColor(bg);
+        getWindow().setNavigationBarColor(bg);
+        int flags = getWindow().getDecorView().getSystemUiVisibility();
+        int mask = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        getWindow().getDecorView().setSystemUiVisibility(light ? flags | mask : flags & ~mask);
+        getPreferences(MODE_PRIVATE).edit().putBoolean("lightTheme", light).apply();
+    }
     final class Bridge {
+        @JavascriptInterface public void setTheme(boolean light) { runOnUiThread(() -> applyNativeTheme(light)); }
         @JavascriptInterface public void exportFile(String name, String mime, String text) { runOnUiThread(() -> {
             pendingExport = text;
             Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).putExtra(Intent.EXTRA_TITLE, name);
