@@ -52,6 +52,17 @@ public class MainActivity extends Activity {
         getPreferences(MODE_PRIVATE).edit().putBoolean("lightTheme", light).apply();
     }
     final class Bridge {
+        @JavascriptInterface public void focusAwake(boolean enabled) { runOnUiThread(() -> {
+            if(enabled) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }); }
+        @JavascriptInterface public void focusChime() { runOnUiThread(() -> {
+            try {
+                android.media.ToneGenerator tone = new android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 75);
+                tone.startTone(android.media.ToneGenerator.TONE_PROP_ACK, 350);
+                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(tone::release, 600);
+            } catch(Exception ignored) {}
+        }); }
         @JavascriptInterface public void setTheme(boolean light) { runOnUiThread(() -> applyNativeTheme(light)); }
         @JavascriptInterface public void exportFile(String name, String mime, String text) { runOnUiThread(() -> {
             pendingExport = text;
