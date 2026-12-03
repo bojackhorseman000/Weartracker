@@ -35,8 +35,22 @@ jobs:
           fi
           umask 077
           mkdir -p "$HOME/.android"
-          printf '%s' "$SIGNING_KEY_B64" | base64 --decode > "$HOME/.android/debug.keystore"
+          python3 - <<'PY'
+          import base64, binascii, os, pathlib, unicodedata
+          raw = os.environ["SIGNING_KEY_B64"]
+          clean = "".join(c for c in raw if not c.isspace() and unicodedata.category(c) != "Cf")
+          try:
+              data = base64.b64decode(clean, validate=True)
+          except (ValueError, binascii.Error):
+              raise SystemExit("::error::Signing secret is not valid Base64. Copy the complete original key file without additional text.")
+          pathlib.Path.home().joinpath(".android/debug.keystore").write_bytes(data)
+          PY
           keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey > /dev/null
+          fingerprint=$(keytool -exportcert -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | sha256sum | cut -d' ' -f1)
+          if [[ "$fingerprint" != "9ed70bfb88c176f84a6c38e1cc5f45e1bc9d92e401bec392a873fb67091866b6" ]]; then
+            echo "::error::Signing key does not match the original WearTracker certificate."
+            exit 1
+          fi
       - run: gradle --no-daemon :app:assembleDebug
       - name: Verify APK signing
         run: '"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk'
