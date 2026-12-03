@@ -1,5 +1,35 @@
 plugins { id 'com.android.application' }
-android { namespace 'com.personal.weartracker'; compileSdk 35
- defaultConfig { applicationId 'com.personal.weartracker'; minSdk 26; targetSdk 34; versionCode 5; versionName '1.2' }
- compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+def persistentKey = System.getenv('WEARTRACKER_KEYSTORE')
+if (System.getenv('CI') == 'true' && (!persistentKey || !file(persistentKey).isFile())) {
+    throw new GradleException('Persistent WearTracker signing key is required in CI')
+}
+android {
+    namespace 'com.personal.weartracker'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.personal.weartracker'
+        minSdk 26
+        targetSdk 34
+        versionCode 6
+        versionName '1.2.1'
+    }
+    signingConfigs {
+        if (persistentKey) {
+            weartracker {
+                storeFile file(persistentKey)
+                storePassword 'android'
+                keyAlias 'androiddebugkey'
+                keyPassword 'android'
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            if (persistentKey) signingConfig signingConfigs.weartracker
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
 }
