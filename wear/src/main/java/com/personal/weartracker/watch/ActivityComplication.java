@@ -10,5 +10,5 @@ public class ActivityComplication extends ComplicationDataSourceService {
         return null;
     }
     @Override public ComplicationData getPreviewData(ComplicationType type){return data(type,"Ders");}
-    @Override public void onComplicationRequest(ComplicationRequest request,ComplicationRequestListener listener){listener.onComplicationData(data(request.getComplicationType(),WatchGlance.category(this)));}
+    @Override public void onComplicationRequest(ComplicationRequest request,ComplicationRequestListener listener){try{listener.onComplicationData(data(request.getComplicationType(),WatchGlance.category(this)));}catch(android.os.RemoteException e){android.util.Log.w("WearTracker","Complication client disconnected",e);}}
 }
