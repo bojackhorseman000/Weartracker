@@ -82,3 +82,15 @@ run("d=defaults();d.logs=[{id:'planned',cat:'c0',start:n-1000,end:n+120000,note:
 assert.equal(run("focusStart(n)"),true);
 assert.equal(run("d.active"),null);
 console.log('Independent focus timer preserves manual tracking and works during planned entries.');
+
+run("d=defaults();var s0=JSON.parse(JSON.stringify(d));var wa=JSON.parse(JSON.stringify(d));wa.logs=[{id:'w',cat:'c6',start:n-240000,end:n-180000,note:''}];d.logs=[{id:'p',cat:'c0',start:n-120000,end:n-60000,note:''}]");
+assert.equal(run("mergeWearState(d,wa,null,n).logs.length"),2);
+run("var common=mergeWearState(d,wa,null,n);d=JSON.parse(JSON.stringify(common));wa=JSON.parse(JSON.stringify(common));wa.logs=wa.logs.filter(l=>l.id!=='w')");
+assert.equal(run("mergeWearState(d,wa,common,n).logs.length"),1);
+run("wa=JSON.parse(JSON.stringify(common));wa.logs[0].end+=1000;d.logs[0].end+=2000");
+assert.throws(()=>run("mergeWearState(d,wa,common,n)"),/farklı/);
+run("d=defaults();wa=JSON.parse(JSON.stringify(d));wa.active={cat:'c6',start:n-30000,note:''}");
+assert.equal(run("mergeWearState(d,wa,null,n).active.cat"),'c6');
+run("d.active={cat:'c0',start:n-20000,note:''}");
+assert.throws(()=>run("mergeWearState(d,wa,null,n)"),/Aktif kayıt/);
+console.log('Wear synchronization merge, deletions and conflict tests passed.');

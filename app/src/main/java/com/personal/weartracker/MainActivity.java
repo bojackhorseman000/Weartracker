@@ -11,6 +11,8 @@ import android.webkit.WebViewClient;
 import android.webkit.WebResourceRequest;
 import android.widget.Toast;
 import org.json.JSONObject;
+import com.google.android.gms.wearable.*;
+import com.personal.weartracker.sync.SyncWire;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -19,6 +21,8 @@ import java.nio.charset.StandardCharsets;
 public class MainActivity extends Activity {
     private WebView web;
     private String pendingExport;
+    private boolean syncVisible=false;
+    private final MessageClient.OnMessageReceivedListener syncListener=this::onSyncRequest;
     private static final int EXPORT = 100, IMPORT = 101;
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -39,6 +43,27 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "AndroidBridge");
         boolean watch = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_WATCH;
         web.loadUrl("file:///android_asset/index.html" + (watch ? "?watch=1" : ""));
+    }
+    @Override protected void onResume(){super.onResume();syncVisible=true;Wearable.getMessageClient(this).addListener(syncListener).addOnFailureListener(e->message("Saat bağlantısı hazır değil."));}
+    @Override protected void onPause(){syncVisible=false;Wearable.getMessageClient(this).removeListener(syncListener);super.onPause();}
+    private void onSyncRequest(MessageEvent e){
+        if(!syncVisible||!SyncWire.REQUEST.equals(e.getPath()))return;
+        String node=e.getSourceNodeId();
+        try{
+            JSONObject req=SyncWire.decode(e.getData());
+            String token=req.getString("token");
+            web.evaluateJavascript("typeof window.wearSync==='function' ? window.wearSync("+"JSON.parse("+JSONObject.quote(req.toString())+")) : null",value->{
+                try{
+                    JSONObject response=value==null||"null".equals(value)?new JSONObject().put("token",token).put("ok",false).put("error","Telefon uygulamasını aç."):new JSONObject(value);
+                    sendSync(node,response);
+                }catch(Exception ex){try{sendSync(node,new JSONObject().put("token",token).put("ok",false).put("error","Telefon eşitleme yanıtı oluşturamadı."));}catch(Exception ignored){}}
+            });
+        }catch(Exception ex){message("Saat eşitleme isteği okunamadı.");}
+    }
+    private void sendSync(String node,JSONObject response)throws Exception{
+        byte[] bytes;
+        try{bytes=SyncWire.encode(response);}catch(Exception e){bytes=SyncWire.encode(new JSONObject().put("token",response.optString("token")).put("ok",false).put("error","Arşiv aktarım sınırını aşıyor."));}
+        Wearable.getMessageClient(this).sendMessage(node,SyncWire.RESPONSE,bytes).addOnFailureListener(e->message("Saat bağlantısı koptu. Tekrar eşitle."));
     }
     @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); if (pendingExport != null && pendingExport.length() < 100000) out.putString("pendingExport", pendingExport); }
     private void applyNativeTheme(boolean light) {

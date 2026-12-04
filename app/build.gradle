@@ -6,12 +6,13 @@ if (System.getenv('CI') == 'true' && (!persistentKey || !file(persistentKey).isF
 android {
     namespace 'com.personal.weartracker'
     compileSdk 35
+    sourceSets { main.java.srcDirs += ['../shared/src/main/java'] }
     defaultConfig {
         applicationId 'com.personal.weartracker'
         minSdk 26
         targetSdk 34
-        versionCode 12
-        versionName '1.4.1'
+        versionCode 17
+        versionName '1.5'
     }
     signingConfigs {
         if (persistentKey) {
@@ -33,3 +34,5 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 }
+
+dependencies { implementation 'com.google.android.gms:play-services-wearable:19.0.0' }
