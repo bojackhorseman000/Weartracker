@@ -34,7 +34,7 @@ public class WatchActivity extends Activity {
     LinearLayout body; ScrollView scroll; TextView live,subtitle,adjustValue; Ring ring; String export;
     int statsDays=1,adjustDraft=1,adjustMin=1,adjustMax=180;
     final java.util.LinkedHashSet<String> favorites=new java.util.LinkedHashSet<>();
-    int historyOffset=0,calendarScale=2,calendarScrollY=0; boolean calendarWeek=false,calendarJump=true; String entryReturn="history"; CalendarGrid calendarGrid; String entryId=null,entryCat="",entryNote=""; long entryStart=0,entryEnd=0,entryAnchor=0; TextView adjustPreview; boolean adjustClock=false; String adjustLabel="",adjustReturn="settings"; boolean adjustElapsed=false; IntAction adjustAction; float rotaryRemainder=0;
+    int historyOffset=0,calendarScale=2,calendarScrollY=0; boolean calendarWeek=false,calendarJump=true; String entryReturn="history"; CalendarGrid calendarGrid; LinearLayout calendarHeader; String entryId=null,entryCat="",entryNote=""; long entryStart=0,entryEnd=0,entryAnchor=0; TextView adjustPreview; boolean adjustClock=false; String adjustLabel="",adjustReturn="settings"; boolean adjustElapsed=false; IntAction adjustAction; float rotaryRemainder=0;
     final Runnable ticker=new Runnable(){public void run(){boolean changed=advance(System.currentTimeMillis(),true);if(changed)show(page.equals("adjust")&&adjustElapsed?"home":page);else refresh();maybeAutoSync();handler.postDelayed(this,1000);}};
     @Override public void onCreate(Bundle b){super.onCreate(b);store=getSharedPreferences("native_watch_v1",MODE_PRIVATE);load();advance(System.currentTimeMillis(),false);show("calendar");}
     @Override protected void onResume(){super.onResume();syncVisible=true;Wearable.getMessageClient(this).addListener(syncListener).addOnFailureListener(e->{syncStatus="Bağlantı hazır değil";});handler.removeCallbacks(ticker);handler.post(ticker);}
@@ -100,7 +100,7 @@ public class WatchActivity extends Activity {
         live=text(active>=0?fmt(System.currentTimeMillis()-started):"00:00:00",26,WHITE);live.setTypeface(android.graphics.Typeface.create("sans-serif-medium",0));LinearLayout.LayoutParams time=new LinearLayout.LayoutParams(-1,-2);time.topMargin=dp(4);panel.addView(live,time);if(active>=0){TextView hint=text("Süreye dokun · düzenle",10,MUTED);LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.topMargin=dp(3);panel.addView(hint,hp);}
         panel.setClickable(true);panel.setFocusable(true);panel.setContentDescription(active>=0?"Geçen süreyi düzenle":"Aktivite seç");panel.setOnClickListener(v->{if(active>=0)editElapsed();else show("cats");});add(panel,-2,5);
     }
-    void show(String target){if(page.equals("calendar")&&scroll!=null&&!calendarJump)calendarScrollY=scroll.getScrollY();page=target;calendarGrid=null;live=null;subtitle=null;ring=null;adjustValue=null;adjustPreview=null;rotaryRemainder=0;ScrollView sc=new ScrollView(this);scroll=sc;sc.setFillViewport(true);sc.setVerticalScrollBarEnabled(false);sc.setBackgroundColor(Color.BLACK);body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setGravity(Gravity.CENTER_HORIZONTAL);int width=getResources().getConfiguration().screenWidthDp;int pad=Math.max(16,Math.round(width*.12f));body.setPadding(dp(pad),dp(15),dp(pad),dp(27));sc.addView(body,new ScrollView.LayoutParams(-1,-2));setContentView(sc);
+    void show(String target){if(page.equals("calendar")&&scroll!=null&&!calendarJump)calendarScrollY=scroll.getScrollY();page=target;calendarGrid=null;calendarHeader=null;live=null;subtitle=null;ring=null;adjustValue=null;adjustPreview=null;rotaryRemainder=0;ScrollView sc=new ScrollView(this);scroll=sc;sc.setFillViewport(true);sc.setVerticalScrollBarEnabled(false);sc.setBackgroundColor(Color.BLACK);body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setGravity(Gravity.CENTER_HORIZONTAL);int width=getResources().getConfiguration().screenWidthDp;int pad=Math.max(16,Math.round(width*.12f));body.setPadding(dp(pad),dp(15),dp(pad),dp(27));sc.addView(body,new ScrollView.LayoutParams(-1,-2));if(target.equals("calendar")){LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(Color.BLACK);calendarHeader=new LinearLayout(this);calendarHeader.setGravity(Gravity.CENTER_VERTICAL);calendarHeader.setPadding(dp(pad),dp(22),dp(pad),dp(2));root.addView(calendarHeader,new LinearLayout.LayoutParams(-1,-2));body.setPadding(dp(Math.max(12,Math.round(width*.09f))),dp(3),dp(Math.max(12,Math.round(width*.09f))),dp(32));root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);}else setContentView(sc);
       if(target.equals("home")){
         title("WearTracker");activePanel();
         if(active>=0)pair("Değiştir",ACCENT,false,()->show("cats"),"Durdur",color(active),true,this::stopActivity);
@@ -180,22 +180,33 @@ public class WatchActivity extends Activity {
         },c.get(Calendar.YEAR),c.get(Calendar.MONTH),c.get(Calendar.DAY_OF_MONTH));picker.show();
     }
     long calendarFirst(){long a=historyStart();if(!calendarWeek)return a;Calendar c=Calendar.getInstance();c.setTimeInMillis(a);return shiftDay(a,-((c.get(Calendar.DAY_OF_WEEK)+5)%7));}
+    TextView calendarControl(String label,float size,int tint,String desc,Runnable run){
+        TextView v=text(label,size,tint);v.setMinHeight(dp(40));v.setContentDescription(desc);v.setClickable(true);v.setFocusable(true);v.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22ffffff),null,bg(Color.WHITE,0,16)));v.setOnClickListener(w->{w.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);run.run();});return v;
+    }
+    void calendarMenu(){
+        String[] options={active>=0?"Aktif kayıt · "+name(active):"Aktivite başlat","Yeni kayıt","Bugüne dön",calendarWeek?"Gün görünümü":"Hafta görünümü","Yakınlaştır","Uzaklaştır","24 saat görünümü","Geçmiş / liste","Odak","Rapor","Eşitle","Ayarlar"};
+        new AlertDialog.Builder(this).setItems(options,(d,i)->{switch(i){
+            case 0:show("home");break;
+            case 1:newEntry();break;
+            case 2:historyOffset=0;calendarJump=true;show("calendar");break;
+            case 3:calendarWeek=!calendarWeek;calendarJump=true;show("calendar");break;
+            case 4:zoomCalendar(1);break;
+            case 5:zoomCalendar(-1);break;
+            case 6:calendarScale=0;calendarJump=true;save();show("calendar");break;
+            case 7:show("history");break;
+            case 8:show("focus");break;
+            case 9:show("day");break;
+            case 10:startSync();break;
+            case 11:show("settings");break;
+        }}).show();
+    }
     void showCalendar(){
-        title("Takvim");
-        pair("Takip",ACCENT,active>=0,()->show("home"),"+ Kayıt",ACCENT,false,this::newEntry);
-        LinearLayout dateRow=new LinearLayout(this);dateRow.setGravity(Gravity.CENTER_VERTICAL);
-        dateRow.addView(action("‹",ACCENT,false,()->calendarMove(calendarWeek?-7:-1)),new LinearLayout.LayoutParams(dp(36),-2));
-        String date=calendarWeek?stamp(calendarFirst(),"d MMM")+" – "+stamp(shiftDay(calendarFirst(),6),"d MMM"):historyOffset==0?"Bugün":stamp(historyStart(),"d MMM EEE");
-        TextView dateButton=action(date,ACCENT,false,this::calendarDatePicker);dateButton.setTextSize(11);dateButton.setPadding(dp(2),dp(5),dp(2),dp(5));dateRow.addView(dateButton,new LinearLayout.LayoutParams(0,-2,1));
-        dateRow.addView(action("›",ACCENT,false,()->calendarMove(calendarWeek?7:1)),new LinearLayout.LayoutParams(dp(36),-2));add(dateRow,-2,4);
-        pair("Gün",ACCENT,!calendarWeek,()->{calendarWeek=false;calendarJump=true;show("calendar");},"Hafta",ACCENT,calendarWeek,()->{calendarWeek=true;calendarJump=true;show("calendar");});
-        LinearLayout zoom=new LinearLayout(this);zoom.setGravity(Gravity.CENTER_VERTICAL);
-        zoom.addView(action("−",ACCENT,false,()->zoomCalendar(-1)),new LinearLayout.LayoutParams(dp(36),-2));
-        TextView scale=action(calendarScale==0?"24 sa":calendarHourDp[calendarScale]+" dp/sa",ACCENT,false,()->{calendarScale=0;calendarJump=true;save();show("calendar");});scale.setTextSize(11);zoom.addView(scale,new LinearLayout.LayoutParams(0,-2,1));
-        zoom.addView(action("+",ACCENT,false,()->zoomCalendar(1)),new LinearLayout.LayoutParams(dp(36),-2));add(zoom,-2,4);
-        pair("Şimdi",ACCENT,historyOffset==0,()->{historyOffset=0;calendarJump=true;show("calendar");},"Liste",ACCENT,false,()->show("history"));
-        calendarGrid=new CalendarGrid(calendarFirst(),calendarWeek?7:1,calendarHourDp[calendarScale]);final CalendarGrid grid=calendarGrid;add(grid,24*calendarHourDp[calendarScale]+grid.headerDp+8,7);
-        button("Odak / Rapor / Ayarlar",ACCENT,false,()->show("home"));
+        String date=calendarWeek?stamp(calendarFirst(),"d MMM")+"–"+stamp(shiftDay(calendarFirst(),6),"d MMM"):historyOffset==0?"Bugün":stamp(historyStart(),"d MMM");
+        calendarHeader.addView(calendarControl("‹",23,MUTED,"Önceki "+(calendarWeek?"hafta":"gün"),()->calendarMove(calendarWeek?-7:-1)),new LinearLayout.LayoutParams(dp(32),-2));
+        TextView dateButton=calendarControl(date,13,WHITE,"Tarih seç: "+date,this::calendarDatePicker);dateButton.setMaxLines(1);dateButton.setEllipsize(android.text.TextUtils.TruncateAt.END);calendarHeader.addView(dateButton,new LinearLayout.LayoutParams(0,-2,1));
+        calendarHeader.addView(calendarControl("›",23,MUTED,"Sonraki "+(calendarWeek?"hafta":"gün"),()->calendarMove(calendarWeek?7:1)),new LinearLayout.LayoutParams(dp(32),-2));
+        calendarHeader.addView(calendarControl("⋮",21,ACCENT,"Takvim menüsü",this::calendarMenu),new LinearLayout.LayoutParams(dp(32),-2));
+        calendarGrid=new CalendarGrid(calendarFirst(),calendarWeek?7:1,calendarHourDp[calendarScale]);final CalendarGrid grid=calendarGrid;add(grid,24*calendarHourDp[calendarScale]+grid.headerDp+8,0);
         final ScrollView sc=scroll;final boolean jump=calendarJump;calendarJump=false;
         sc.post(()->{if(scroll!=sc||calendarGrid!=grid)return;if(jump){if(historyOffset==0&&calendarScale>0){long now=System.currentTimeMillis(),a=midnight(now),b=shiftDay(a,1);float y=grid.gridY(now,a,b);sc.scrollTo(0,Math.max(0,grid.getTop()+(int)y-sc.getHeight()/2));}else sc.scrollTo(0,0);}else sc.scrollTo(0,calendarScrollY);});
     }
@@ -208,29 +219,29 @@ public class WatchActivity extends Activity {
         float left(int col){return gutter+col*colWidth();}
         @Override protected void onDraw(Canvas c){
             super.onDraw(c);long now=System.currentTimeMillis();float top=dp(headerDp),bottom=top+dp(24*hourDp),cw=colWidth();
-            p.setStyle(Paint.Style.FILL);p.setColor(0xff10090c);c.drawRect(gutter,top,getWidth(),bottom,p);
+            p.setStyle(Paint.Style.FILL);p.setColor(Color.BLACK);c.drawRect(gutter,top,getWidth(),bottom,p);
             p.setTextSize(dp(9));p.setTypeface(Typeface.DEFAULT);p.setTextAlign(Paint.Align.RIGHT);int labelEvery=hourDp<=8?3:hourDp<=16?2:1;
             for(int h=0;h<=24;h++){
-                float y=top+dp(hourDp*h);p.setColor(0xff353035);p.setStrokeWidth(dp(0.6f));c.drawLine(gutter,y,getWidth(),y,p);
-                if(hourDp>=32&&h<24){p.setColor(0xff21191d);c.drawLine(gutter,y+dp(hourDp/2f),getWidth(),y+dp(hourDp/2f),p);}
+                float y=top+dp(hourDp*h);p.setColor(0xff292929);p.setStrokeWidth(dp(0.6f));c.drawLine(gutter,y,getWidth(),y,p);
+                if(hourDp>=32&&h<24){p.setColor(0xff141414);c.drawLine(gutter,y+dp(hourDp/2f),getWidth(),y+dp(hourDp/2f),p);}
                 if(h%labelEvery==0){p.setColor(MUTED);c.drawText(String.format(Locale.US,"%02d:00",h),gutter-dp(3),Math.max(dp(9),y+dp(3)),p);}
             }
             for(int col=0;col<days;col++){
                 long a=shiftDay(first,col),b=shiftDay(a,1);float x=left(col);
                 if(days==7){p.setTextAlign(Paint.Align.CENTER);p.setColor(now>=a&&now<b?ACCENT:MUTED);p.setTextSize(dp(9));c.drawText(stamp(a,"d"),x+cw/2,dp(15),p);}
-                p.setColor(0xff30272b);c.drawLine(x,top,x,bottom,p);
+                p.setColor(0xff232323);c.drawLine(x,top,x,bottom,p);
                 for(int i=0;i<logs.length();i++){JSONObject l=logs.optJSONObject(i);if(l!=null)drawBlock(c,a,b,col,l.optLong("start"),l.optLong("end"),catIndex(l.optString("cat")),false,l.optLong("end")>now);}
                 if(active>=0)drawBlock(c,a,b,col,started,Math.min(now,activeBoundary()),active,true,false);
-                if(now>=a&&now<b){float y=gridY(now,a,b);p.setColor(0xffff737d);p.setStrokeWidth(dp(1.5f));c.drawLine(x,y,x+cw,y,p);if(days==1)c.drawCircle(x,y,dp(2),p);}
+                if(now>=a&&now<b){float y=gridY(now,a,b);p.setColor(0xffdf767b);p.setStrokeWidth(Math.max(1,dp(0.8f)));c.drawLine(x,y,x+cw,y,p);if(days==1)c.drawCircle(x,y,dp(2),p);}
             }
         }
         void drawBlock(Canvas c,long a,long b,int col,long start,long end,int ci,boolean running,boolean future){
             if(ci<0||overlap(start,end,a,b)<=0)return;float x=left(col)+dp(1),right=left(col+1)-dp(1),y=gridY(start,a,b),bottom=gridY(end,a,b);
-            if(bottom-y<1)bottom=y+1;int tint=color(ci);p.setStyle(Paint.Style.FILL);p.setColor((future?0x22000000:0x44000000)|(tint&0xffffff));c.drawRoundRect(x,y,right,bottom,dp(3),dp(3),p);
-            p.setColor(tint);c.drawRect(x,y,Math.min(right,x+dp(days==1?3:1)),bottom,p);
+            if(bottom-y<1)bottom=y+1;int tint=color(ci);p.setStyle(Paint.Style.FILL);p.setColor((future?0x14000000:0x2b000000)|(tint&0xffffff));c.drawRoundRect(x,y,right,bottom,dp(3),dp(3),p);
+            p.setColor(tint);c.drawRoundRect(x,y,Math.min(right,x+dp(days==1?2:1)),bottom,dp(1),dp(1),p);
             if(running){p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1));c.drawRoundRect(x,y,right,bottom,dp(3),dp(3),p);p.setStyle(Paint.Style.FILL);}
             if(days==1&&bottom-y>=dp(12)){
-                c.save();c.clipRect(x+dp(5),y,right-dp(2),bottom);p.setColor(WHITE);p.setTextAlign(Paint.Align.LEFT);p.setTextSize(dp(10));String label=name(ci)+(running?" · aktif":future?" · planlı":"");int n=p.breakText(label,true,Math.max(0,right-x-dp(8)),null);if(n>0)c.drawText(label.substring(0,n),x+dp(6),y+dp(11),p);
+                c.save();c.clipRect(x+dp(5),y,right-dp(2),bottom);p.setColor(tint);p.setTextAlign(Paint.Align.LEFT);p.setTextSize(dp(10));String label=name(ci)+(future?" · planlı":"");int n=p.breakText(label,true,Math.max(0,right-x-dp(8)),null);if(n>0)c.drawText(label.substring(0,n),x+dp(6),y+dp(11),p);
                 if(bottom-y>=dp(25)){p.setColor(MUTED);p.setTextSize(dp(9));c.drawText(clockAt(Math.max(a,start))+"–"+clockAt(Math.min(b,end)),x+dp(6),y+dp(22),p);}c.restore();
             }
         }
