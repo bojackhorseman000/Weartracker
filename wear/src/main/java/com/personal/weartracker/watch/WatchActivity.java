@@ -27,8 +27,8 @@ public class WatchActivity extends Activity {
     SharedPreferences store; JSONArray logs=new JSONArray(); int active=-1, phase=0, focusState=0, count=0, cycle=0, work=25, rest=5, longRest=30, workCat=6, restCat=12, every=4;
     long started=0, deadline=0, remaining=25*MIN, duration=25*MIN; boolean longOn=true; String page="home";
     LinearLayout body; ScrollView scroll; TextView live,subtitle,adjustValue; Ring ring; String export;
-    int statsDays=1,adjustDraft=1,adjustMax=180; String adjustLabel="",adjustReturn="settings"; IntAction adjustAction; float rotaryRemainder=0;
-    final Runnable ticker=new Runnable(){public void run(){boolean changed=advance(System.currentTimeMillis(),true);if(changed)show(page);else refresh();handler.postDelayed(this,1000);}};
+    int statsDays=1,adjustDraft=1,adjustMin=1,adjustMax=180; String adjustLabel="",adjustReturn="settings"; boolean adjustElapsed=false; IntAction adjustAction; float rotaryRemainder=0;
+    final Runnable ticker=new Runnable(){public void run(){boolean changed=advance(System.currentTimeMillis(),true);if(changed)show(page.equals("adjust")&&adjustElapsed?"home":page);else refresh();handler.postDelayed(this,1000);}};
     @Override public void onCreate(Bundle b){super.onCreate(b);store=getSharedPreferences("native_watch_v1",MODE_PRIVATE);load();advance(System.currentTimeMillis(),false);show("home");}
     @Override protected void onResume(){super.onResume();handler.removeCallbacks(ticker);handler.post(ticker);}
     @Override protected void onPause(){handler.removeCallbacks(ticker);super.onPause();}
@@ -90,8 +90,8 @@ public class WatchActivity extends Activity {
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setGravity(Gravity.CENTER);panel.setPadding(dp(5),dp(8),dp(5),dp(9));
         if(active>=0)panel.setBackground(bg(0xff0b0d0c,color(active),22));
         subtitle=text(active>=0?name(active):"Aktif kayıt yok",13,active>=0?color(active):MUTED);subtitle.setMaxLines(2);panel.addView(subtitle,new LinearLayout.LayoutParams(-1,-2));
-        live=text(active>=0?fmt(System.currentTimeMillis()-started):"00:00:00",26,WHITE);live.setTypeface(android.graphics.Typeface.create("sans-serif-medium",0));LinearLayout.LayoutParams time=new LinearLayout.LayoutParams(-1,-2);time.topMargin=dp(4);panel.addView(live,time);
-        panel.setClickable(true);panel.setFocusable(true);panel.setContentDescription("Aktivite seç");panel.setOnClickListener(v->show("cats"));add(panel,-2,5);
+        live=text(active>=0?fmt(System.currentTimeMillis()-started):"00:00:00",26,WHITE);live.setTypeface(android.graphics.Typeface.create("sans-serif-medium",0));LinearLayout.LayoutParams time=new LinearLayout.LayoutParams(-1,-2);time.topMargin=dp(4);panel.addView(live,time);if(active>=0){TextView hint=text("Süreye dokun · düzenle",10,MUTED);LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.topMargin=dp(3);panel.addView(hint,hp);}
+        panel.setClickable(true);panel.setFocusable(true);panel.setContentDescription(active>=0?"Geçen süreyi düzenle":"Aktivite seç");panel.setOnClickListener(v->{if(active>=0)editElapsed();else show("cats");});add(panel,-2,5);
     }
     void show(String target){page=target;live=null;subtitle=null;ring=null;adjustValue=null;rotaryRemainder=0;ScrollView sc=new ScrollView(this);scroll=sc;sc.setFillViewport(true);sc.setVerticalScrollBarEnabled(false);sc.setBackgroundColor(Color.BLACK);body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setGravity(Gravity.CENTER_HORIZONTAL);int width=getResources().getConfiguration().screenWidthDp;int pad=Math.max(16,Math.round(width*.12f));body.setPadding(dp(pad),dp(15),dp(pad),dp(27));sc.addView(body,new ScrollView.LayoutParams(-1,-2));setContentView(sc);
       if(target.equals("home")){
@@ -119,18 +119,33 @@ public class WatchActivity extends Activity {
       else if(target.equals("adjust")){
         title(adjustLabel);
         adjustValue=text(String.valueOf(adjustDraft),42,WHITE);add(adjustValue,-2,12);
-        add(text("Çerçeveyi döndür",11,MUTED),-2,3);
+        add(text(adjustElapsed?"Dakika önce · çerçeveyi döndür":"Çerçeveyi döndür",11,MUTED),-2,3);
         pair("−",ACCENT,false,()->changeDraft(-1),"+",ACCENT,false,()->changeDraft(1));
-        pair("İptal",ACCENT,false,()->show(adjustReturn),"Kaydet",ACCENT,true,()->{if(adjustAction!=null){adjustAction.set(adjustDraft);save();}show(adjustReturn);});
+        pair("İptal",ACCENT,false,()->show(adjustReturn),"Kaydet",ACCENT,true,()->{try{if(adjustAction!=null){adjustAction.set(adjustDraft);save();}show(adjustReturn);}catch(IllegalArgumentException e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();}});
       }
       else {title("Ayarlar");button("Çalışma · "+work+" dk",ACCENT,false,()->number("Çalışma",work,180,v->{work=v;}));button("Kısa mola · "+rest+" dk",ACCENT,false,()->number("Kısa mola",rest,120,v->{rest=v;}));button("Uzun mola · "+longRest+" dk",ACCENT,false,()->number("Uzun mola",longRest,180,v->{longRest=v;}));button("Uzun mola "+(longOn?"açık":"kapalı"),ACCENT,false,()->{longOn=!longOn;save();show("settings");});button("Seans · "+every,ACCENT,false,()->number("Seans sayısı",every,12,v->{every=v;}));button("İş · "+name(workCat),ACCENT,false,()->categorySetting(true));button("Mola · "+name(restCat),ACCENT,false,()->categorySetting(false));button("JSON dışa aktar",ACCENT,false,this::exportJson);button("Geri",ACCENT,false,()->show("home"));}
       refresh();
     }
     interface IntAction{void set(int value);}
     void openAdjust(String label,int initial,int max,String back,IntAction action){
-        adjustLabel=label;adjustMax=max;adjustDraft=Math.max(1,Math.min(max,initial));adjustReturn=back;adjustAction=action;show("adjust");
+        adjustElapsed=false;adjustMin=1;adjustLabel=label;adjustMax=max;adjustDraft=Math.max(adjustMin,Math.min(max,initial));adjustReturn=back;adjustAction=action;show("adjust");
     }
-    void changeDraft(int step){int next=Math.max(1,Math.min(adjustMax,adjustDraft+step));if(next==adjustDraft)return;adjustDraft=next;if(adjustValue!=null){adjustValue.setText(String.valueOf(adjustDraft));adjustValue.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);}}
+    void editElapsed(){
+        long now=System.currentTimeMillis();if(advance(now,false)||active<0){show("home");return;}
+        final int expectedCat=active;final long expectedStart=started;
+        adjustElapsed=true;adjustMin=0;
+        int elapsed=(int)Math.min(Integer.MAX_VALUE/2,Math.max(0,(now-started)/MIN));
+        adjustMax=Math.max(10080,elapsed);adjustDraft=elapsed;adjustLabel="Kaç dakikadır?";adjustReturn="home";
+        adjustAction=minutes->{
+            long savedAt=System.currentTimeMillis();
+            if(focusState==1&&savedAt>=deadline||active!=expectedCat||started!=expectedStart)throw new IllegalArgumentException("Kayıt değişti. Yeniden aç.");
+            long candidate=savedAt-minutes*MIN;
+            for(int k=0;k<logs.length();k++){JSONObject l=logs.optJSONObject(k);if(l!=null&&overlap(candidate,savedAt,l.optLong("start"),l.optLong("end"))>0)throw new IllegalArgumentException("Önceki kayıtla çakışıyor. Süreyi azalt.");}
+            started=candidate;
+        };
+        show("adjust");
+    }
+    void changeDraft(int step){int next=Math.max(adjustMin,Math.min(adjustMax,adjustDraft+step));if(next==adjustDraft)return;adjustDraft=next;if(adjustValue!=null){adjustValue.setText(String.valueOf(adjustDraft));adjustValue.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);}}
     void number(String label,int initial,int max,IntAction action){
         if(focusState!=0){Toast.makeText(this,"Önce odak seansını durdur",Toast.LENGTH_SHORT).show();return;}
         openAdjust(label,initial,max,"settings",v->{action.set(v);cycle=Math.min(cycle,every);ready(phase);});
