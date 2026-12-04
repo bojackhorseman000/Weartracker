@@ -204,7 +204,7 @@ public class WatchActivity extends Activity {
     }
     void editNote(){EditText e=new EditText(this);e.setText(entryNote);e.setHint("Not");e.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(250)});new AlertDialog.Builder(this).setTitle("Not").setView(e).setNegativeButton("İptal",null).setPositiveButton("Kaydet",(d,w)->{entryNote=e.getText().toString();show("entry");}).show();}
     String adjustClockText(){return clockAt(entryAnchor+adjustDraft*MIN);}
-    String adjustDateText(){return stamp(entryAnchor+adjustDraft*MIN,"d MMM · Çerçeveyi döndür");}
+    String adjustDateText(){return stamp(entryAnchor+adjustDraft*MIN,"d MMM")+" · Çerçeveyi döndür";}
     void editClock(boolean start){long value=start?entryStart:entryEnd;adjustElapsed=false;adjustClock=true;adjustMin=0;adjustMax=Math.max(10080,(int)Math.max(0,(value-entryAnchor)/MIN));adjustDraft=(int)Math.max(0,(value-entryAnchor)/MIN);adjustLabel=start?"Başlangıç":"Bitiş";adjustReturn="entry";adjustAction=m->{if(start)entryStart=entryAnchor+m*MIN;else entryEnd=entryAnchor+m*MIN;};show("adjust");}
     void saveEntry(){
         long now=System.currentTimeMillis();advance(now,false);
