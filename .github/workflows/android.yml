@@ -55,12 +55,12 @@ jobs:
           PY
           node --check /tmp/weartracker.js
           node tests/time-and-theme.cjs
-      - run: gradle --no-daemon :app:assembleDebug
+      - run: gradle --no-daemon :app:assembleDebug :wear:assembleDebug
       - name: Verify final APK signing certificate
         shell: bash
         run: |
           set -euo pipefail
-          APK=app/build/outputs/apk/debug/app-debug.apk
+          for APK in app/build/outputs/apk/debug/app-debug.apk wear/build/outputs/apk/debug/wear-debug.apk; do
           result=$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK")
           printf '%s\n' "$result"
           actual=$(printf '%s\n' "$result" | awk -F': ' '/^Signer #1 certificate SHA-256 digest:/ {print $2}')
@@ -69,9 +69,16 @@ jobs:
             echo "::error::Final APK certificate mismatch. Refusing to publish."
             exit 1
           fi
-          echo "Verified persistent signing certificate on the final APK."
+          echo "Verified persistent signing certificate on $APK."
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: WearTracker-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WearTracker-Watch-APK
+          path: wear/build/outputs/apk/debug/wear-debug.apk
           if-no-files-found: error
