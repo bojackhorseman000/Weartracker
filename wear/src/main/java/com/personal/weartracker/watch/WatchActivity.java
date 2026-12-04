@@ -26,7 +26,7 @@ public class WatchActivity extends Activity {
     final Handler handler=new Handler(Looper.getMainLooper());
     SharedPreferences store; JSONArray logs=new JSONArray(); int active=-1, phase=0, focusState=0, count=0, cycle=0, work=25, rest=5, longRest=30, workCat=6, restCat=12, every=4;
     long started=0, deadline=0, remaining=25*MIN, duration=25*MIN; boolean longOn=true; String page="home";
-    LinearLayout body; TextView live,subtitle; Ring ring; String export;
+    LinearLayout body; ScrollView scroll; TextView live,subtitle; Ring ring; String export;
     final Runnable ticker=new Runnable(){public void run(){boolean changed=advance(System.currentTimeMillis(),true);if(changed)show(page);else refresh();handler.postDelayed(this,1000);}};
     @Override public void onCreate(Bundle b){super.onCreate(b);store=getSharedPreferences("native_watch_v1",MODE_PRIVATE);load();advance(System.currentTimeMillis(),false);show("home");}
     @Override protected void onResume(){super.onResume();handler.removeCallbacks(ticker);handler.post(ticker);}
@@ -39,7 +39,9 @@ public class WatchActivity extends Activity {
     void save(){try{JSONObject o=new JSONObject();o.put("logs",logs);o.put("active",active);o.put("started",started);o.put("phase",phase);o.put("focusState",focusState);o.put("deadline",deadline);o.put("remaining",remaining);o.put("duration",duration);o.put("count",count);o.put("cycle",cycle);o.put("work",work);o.put("rest",rest);o.put("longRest",longRest);o.put("every",every);o.put("longOn",longOn);o.put("workCat",workCat);o.put("restCat",restCat);if(!store.edit().putString("state",o.toString()).commit())Toast.makeText(this,"Kayıt saklanamadı",Toast.LENGTH_LONG).show();}catch(JSONException e){Toast.makeText(this,"Kayıt hatası",Toast.LENGTH_LONG).show();}}
     void closeActive(long end){if(active>=0&&end>started){try{JSONObject l=new JSONObject();l.put("id",UUID.randomUUID().toString());l.put("cat","c"+active);l.put("start",started);l.put("end",end);l.put("note","");logs.put(l);}catch(JSONException e){throw new IllegalStateException(e);}}active=-1;started=0;}
     void switchTo(int i,long now){if(active==i)return;closeActive(now);active=i;started=i>=0?now:0;}
-    void choose(int i){long now=System.currentTimeMillis();advance(now,false);int next=active==i?-1:i;if(focusState==1){remaining=Math.max(0,deadline-now);focusState=2;deadline=0;closeActive(now);}switchTo(next,now);save();show("home");}
+    void stopActivity(){choose(-1);}
+    void selectCategory(int i){if(active==i){show("home");return;}choose(i);}
+    void choose(int i){long now=System.currentTimeMillis();advance(now,false);int next=i;if(focusState==1){remaining=Math.max(0,deadline-now);focusState=2;deadline=0;closeActive(now);}switchTo(next,now);save();show("home");}
     int phaseMinutes(){return phase==0?work:phase==1?rest:longRest;}
     String phaseName(){return phase==0?"Çalışma":phase==1?"Kısa mola":"Uzun mola";}
     void ready(int p){phase=p;focusState=0;deadline=0;duration=remaining=phaseMinutes()*MIN;}
@@ -53,11 +55,64 @@ public class WatchActivity extends Activity {
     TextView text(String value,float size,int color){TextView v=new TextView(this);v.setText(value);v.setTextSize(size);v.setTextColor(color);v.setGravity(Gravity.CENTER);v.setIncludeFontPadding(false);return v;}
     void add(View v,int height,int top){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,height<0?height:dp(height));p.topMargin=dp(top);body.addView(v,p);}
     TextView title(String s){TextView v=text(s,13,MUTED);add(v,-2,0);return v;}
-    void button(String label,int tint,boolean selected,Runnable action){TextView b=text(label,15,selected?tint:WHITE);b.setMinHeight(dp(47));b.setPadding(dp(9),dp(6),dp(9),dp(6));b.setBackground(bg(selected?0xff151d1b:0xff141416,selected?tint:0,26));b.setClickable(true);b.setFocusable(true);b.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);action.run();});add(b,-2,6);}
-    void show(String target){page=target;live=null;subtitle=null;ring=null;ScrollView sc=new ScrollView(this);sc.setFillViewport(true);sc.setVerticalScrollBarEnabled(false);sc.setBackgroundColor(Color.BLACK);body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setGravity(Gravity.CENTER_HORIZONTAL);int width=getResources().getConfiguration().screenWidthDp;int pad=Math.max(16,Math.round(width*.12f));body.setPadding(dp(pad),dp(21),dp(pad),dp(30));sc.addView(body,new ScrollView.LayoutParams(-1,-2));setContentView(sc);
-      if(target.equals("home")){title("WearTracker");subtitle=text(active>=0?name(active):"Aktif kayıt yok",15,active>=0?color(active):MUTED);add(subtitle,-2,12);live=text(active>=0?fmt(System.currentTimeMillis()-started):"00:00:00",29,WHITE);add(live,-2,7);button("Aktivite seç",ACCENT,false,()->show("cats"));if(active>=0)button("Durdur",color(active),true,()->choose(active));button("Odak",ACCENT,false,()->show("focus"));button("Bugün",ACCENT,false,()->show("day"));button("Ayarlar",ACCENT,false,()->show("settings"));}
-      else if(target.equals("cats")){title("Aktivite seç");for(int i=0;i<NAMES.length;i++){final int index=i;button(name(i),color(i),i==active,()->choose(index));}button("Geri",ACCENT,false,()->show("home"));}
-      else if(target.equals("focus")){title("Odak · "+phaseName());ring=new Ring();add(ring,Math.min(156,Math.round(width*.72f)),6);subtitle=text(count+" seans · "+cycle+"/"+every,12,MUTED);add(subtitle,-2,4);button(focusState==1?"Duraklat":focusState==2?"Devam et":"Başlat",ACCENT,true,this::toggleFocus);button("+1 dk",ACCENT,false,()->{long now=System.currentTimeMillis();advance(now,false);if(duration<1440*MIN){duration+=MIN;if(focusState==1)deadline+=MIN;else remaining+=MIN;save();}refresh();});button("Atla",ACCENT,false,()->{long now=System.currentTimeMillis();if(!advance(now,false))nextPhase(false,now);show("focus");});button("Durdur",ACCENT,false,this::stopFocus);button("Geri",ACCENT,false,()->show("home"));}
+    TextView action(String label,int tint,boolean selected,Runnable action){
+        TextView b=text(label,13,selected?tint:WHITE);
+        b.setMinHeight(dp(44));b.setPadding(dp(6),dp(7),dp(6),dp(7));
+        int fill=selected?0xff151d1b:0xff151517;
+        GradientDrawable base=bg(fill,selected?tint:0,23);
+        b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33ffffff),base,null));
+        b.setClickable(true);b.setFocusable(true);
+        b.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);action.run();});
+        return b;
+    }
+    void button(String label,int tint,boolean selected,Runnable action){add(action(label,tint,selected,action),-2,5);}
+    void pair(String left,int tint,boolean selected,Runnable l,String right,int tint2,boolean selected2,Runnable r){
+        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams a=new LinearLayout.LayoutParams(0,-2,1);a.rightMargin=dp(4);row.addView(action(left,tint,selected,l),a);
+        LinearLayout.LayoutParams b=new LinearLayout.LayoutParams(0,-2,1);b.leftMargin=dp(4);row.addView(action(right,tint2,selected2,r),b);add(row,-2,5);
+    }
+    java.util.ArrayList<Integer> recent(){
+        java.util.LinkedHashSet<Integer> items=new java.util.LinkedHashSet<>();
+        if(active>=0)items.add(active);
+        for(int i=logs.length()-1;i>=0&&items.size()<4;i--){JSONObject l=logs.optJSONObject(i);if(l==null)continue;try{int c=Integer.parseInt(l.optString("cat").substring(1));if(safeCat(c,-1)>=0)items.add(c);}catch(Exception ignored){}}
+        for(int c:new int[]{6,12,2,0})if(items.size()<4)items.add(c);
+        return new java.util.ArrayList<>(items);
+    }
+    void categoryRow(int index){LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(13),dp(5),dp(10),dp(5));row.setMinimumHeight(dp(44));boolean selected=active==index;
+        row.setBackground(bg(selected?0xff15201b:0xff141416,selected?color(index):0,24));
+        View dot=new View(this);dot.setBackground(bg(color(index),0,8));LinearLayout.LayoutParams dotParams=new LinearLayout.LayoutParams(dp(8),dp(8));dotParams.rightMargin=dp(9);row.addView(dot,dotParams);
+        TextView label=text(name(index),13,WHITE);label.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);label.setMaxLines(2);row.addView(label,new LinearLayout.LayoutParams(0,-2,1));
+        if(selected){TextView mark=text("✓",14,color(index));row.addView(mark,new LinearLayout.LayoutParams(dp(16),-2));}
+        row.setClickable(true);row.setFocusable(true);row.setContentDescription(name(index)+(selected?", aktif":""));row.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);selectCategory(index);});add(row,-2,5);
+    }
+    void activePanel(){
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setGravity(Gravity.CENTER);panel.setPadding(dp(5),dp(8),dp(5),dp(9));
+        if(active>=0)panel.setBackground(bg(0xff0b0d0c,color(active),22));
+        subtitle=text(active>=0?name(active):"Aktif kayıt yok",13,active>=0?color(active):MUTED);subtitle.setMaxLines(2);panel.addView(subtitle,new LinearLayout.LayoutParams(-1,-2));
+        live=text(active>=0?fmt(System.currentTimeMillis()-started):"00:00:00",26,WHITE);live.setTypeface(android.graphics.Typeface.create("sans-serif-medium",0));LinearLayout.LayoutParams time=new LinearLayout.LayoutParams(-1,-2);time.topMargin=dp(4);panel.addView(live,time);
+        panel.setClickable(true);panel.setFocusable(true);panel.setContentDescription("Aktivite seç");panel.setOnClickListener(v->show("cats"));add(panel,-2,5);
+    }
+    void show(String target){page=target;live=null;subtitle=null;ring=null;ScrollView sc=new ScrollView(this);scroll=sc;sc.setFillViewport(true);sc.setVerticalScrollBarEnabled(false);sc.setBackgroundColor(Color.BLACK);body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setGravity(Gravity.CENTER_HORIZONTAL);int width=getResources().getConfiguration().screenWidthDp;int pad=Math.max(16,Math.round(width*.12f));body.setPadding(dp(pad),dp(15),dp(pad),dp(27));sc.addView(body,new ScrollView.LayoutParams(-1,-2));setContentView(sc);
+      if(target.equals("home")){
+        title("WearTracker");activePanel();
+        if(active>=0)pair("Değiştir",ACCENT,false,()->show("cats"),"Durdur",color(active),true,this::stopActivity);
+        else button("Aktivite seç",ACCENT,true,()->show("cats"));
+        pair("Odak",ACCENT,focusState==1,()->show("focus"),"Bugün",ACCENT,false,()->show("day"));
+        TextView label=text("Hızlı seçim",11,MUTED);add(label,-2,11);for(int i:recent())categoryRow(i);
+        button("Tüm kategoriler",ACCENT,false,()->show("cats"));button("Ayarlar",ACCENT,false,()->show("settings"));
+      }
+      else if(target.equals("cats")){
+        title("Aktivite seç");java.util.ArrayList<Integer> recent=recent();for(int i:recent)categoryRow(i);
+        TextView label=text("Tüm kategoriler",11,MUTED);add(label,-2,11);for(int i=0;i<NAMES.length;i++)if(!recent.contains(i))categoryRow(i);
+        button("Geri",ACCENT,false,()->show("home"));
+      }
+      else if(target.equals("focus")){
+        title(phaseName()+" · "+cycle+"/"+every);ring=new Ring();add(ring,Math.min(112,Math.round(width*.56f)),3);
+        pair(focusState==1?"Duraklat":focusState==2?"Devam":"Başlat",ACCENT,true,this::toggleFocus,"+1 dk",ACCENT,false,()->{
+          long now=System.currentTimeMillis();if(advance(now,false)){show("focus");return;}if(duration<1440*MIN){duration+=MIN;if(focusState==1)deadline+=MIN;else remaining+=MIN;save();}refresh();});
+        pair("Atla",ACCENT,false,()->{long now=System.currentTimeMillis();if(!advance(now,false))nextPhase(false,now);show("focus");},"Durdur",ACCENT,false,this::stopFocus);
+        add(text(count+" tamamlanan seans",11,MUTED),-2,8);button("Geri",ACCENT,false,()->show("home"));
+      }
       else if(target.equals("day")){title("Bugün");long now=System.currentTimeMillis();Calendar cal=Calendar.getInstance();cal.set(Calendar.HOUR_OF_DAY,0);cal.set(Calendar.MINUTE,0);cal.set(Calendar.SECOND,0);cal.set(Calendar.MILLISECOND,0);long start=cal.getTimeInMillis(),total=0;long[] values=new long[NAMES.length];for(int i=0;i<logs.length();i++){JSONObject l=logs.optJSONObject(i);if(l==null)continue;String id=l.optString("cat");try{int c=Integer.parseInt(id.substring(1));if(c>=0&&c<values.length)values[c]+=Math.max(0,Math.min(now,l.optLong("end"))-Math.max(start,l.optLong("start")));}catch(Exception ignored){}}if(active>=0)values[active]+=Math.max(0,now-Math.max(start,started));for(long v:values)total+=v;add(text(fmt(total),27,WHITE),-2,10);for(int i=0;i<values.length;i++)if(values[i]>0){add(text(name(i),13,color(i)),-2,9);add(text(fmt(values[i]),15,WHITE),-2,2);}button("Geri",ACCENT,false,()->show("home"));}
       else {title("Ayarlar");button("Çalışma · "+work+" dk",ACCENT,false,()->number("Çalışma",work,180,v->{work=v;}));button("Kısa mola · "+rest+" dk",ACCENT,false,()->number("Kısa mola",rest,120,v->{rest=v;}));button("Uzun mola · "+longRest+" dk",ACCENT,false,()->number("Uzun mola",longRest,180,v->{longRest=v;}));button("Uzun mola "+(longOn?"açık":"kapalı"),ACCENT,false,()->{longOn=!longOn;save();show("settings");});button("Seans · "+every,ACCENT,false,()->number("Seans sayısı",every,12,v->{every=v;}));button("İş · "+name(workCat),ACCENT,false,()->categorySetting(true));button("Mola · "+name(restCat),ACCENT,false,()->categorySetting(false));button("JSON dışa aktar",ACCENT,false,this::exportJson);button("Geri",ACCENT,false,()->show("home"));}
       refresh();
@@ -66,8 +121,9 @@ public class WatchActivity extends Activity {
     void number(String label,int initial,int max,IntAction action){if(focusState!=0){Toast.makeText(this,"Önce odak seansını durdur",Toast.LENGTH_SHORT).show();return;}LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER);NumberPicker picker=new NumberPicker(this);picker.setMinValue(1);picker.setMaxValue(max);picker.setValue(initial);row.addView(picker);new AlertDialog.Builder(this).setTitle(label).setView(row).setNegativeButton("İptal",null).setPositiveButton("Kaydet",(d,w)->{action.set(picker.getValue());cycle=Math.min(cycle,every);ready(phase);save();show("settings");}).show();}
     void categorySetting(boolean isWork){if(focusState!=0){Toast.makeText(this,"Önce seansı durdur",Toast.LENGTH_SHORT).show();return;}new AlertDialog.Builder(this).setTitle(isWork?"Çalışma kategorisi":"Mola kategorisi").setSingleChoiceItems(NAMES,isWork?workCat:restCat,(dialog,which)->{if(isWork)workCat=which;else restCat=which;save();dialog.dismiss();show("settings");}).setNegativeButton("İptal",null).show();}
     void refresh(){if(live!=null)live.setText(active>=0?fmt(System.currentTimeMillis()-started):"00:00:00");if(ring!=null)ring.invalidate();}
-    class Ring extends View{final Paint p=new Paint(3);Ring(){super(WatchActivity.this);}protected void onDraw(Canvas c){float x=getWidth()/2f,y=getHeight()/2f,r=Math.min(x,y)-dp(6);long left=focusState==1?Math.max(0,deadline-System.currentTimeMillis()):remaining;p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(6));p.setColor(0xff252528);c.drawCircle(x,y,r,p);p.setColor(WHITE);p.setStrokeCap(Paint.Cap.ROUND);c.drawArc(x-r,y-r,x+r,y+r,-90,360f*Math.min(1f,(float)left/Math.max(1,duration)),false,p);p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(dp(31));c.drawText(countdown(left),x,y-(p.ascent()+p.descent())/2,p);}}
+    class Ring extends View{final Paint p=new Paint(3);Ring(){super(WatchActivity.this);}protected void onDraw(Canvas c){float x=getWidth()/2f,y=getHeight()/2f,r=Math.min(x,y)-dp(6);long left=focusState==1?Math.max(0,deadline-System.currentTimeMillis()):remaining;p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(6));p.setColor(0xff252528);c.drawCircle(x,y,r,p);p.setColor(WHITE);p.setStrokeCap(Paint.Cap.ROUND);c.drawArc(x-r,y-r,x+r,y+r,-90,360f*Math.min(1f,(float)left/Math.max(1,duration)),false,p);p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(dp(26));c.drawText(countdown(left),x,y-(p.ascent()+p.descent())/2,p);}}
     void exportJson(){try{JSONObject o=new JSONObject();o.put("version",1);JSONArray cats=new JSONArray();for(int i=0;i<NAMES.length;i++){JSONObject cat=new JSONObject();cat.put("id","c"+i);cat.put("name",NAMES[i]);cat.put("desc","");cat.put("color",COLORS[i]);cat.put("goal",0);cat.put("goalType","min");cats.put(cat);}o.put("cats",cats);o.put("logs",logs);if(active>=0){JSONObject a=new JSONObject();a.put("cat","c"+active);a.put("start",started);a.put("note","");o.put("active",a);}else o.put("active",JSONObject.NULL);export=o.toString();Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE,"weartracker-watch.json");startActivityForResult(i,90);}catch(Exception e){Toast.makeText(this,"Dosya seçici bulunamadı",Toast.LENGTH_LONG).show();}}
     @Override protected void onActivityResult(int req,int result,Intent data){super.onActivityResult(req,result,data);if(req==90&&result==RESULT_OK&&data!=null&&export!=null){try(OutputStream out=getContentResolver().openOutputStream(data.getData())){if(out==null)throw new IllegalStateException();out.write(export.getBytes(StandardCharsets.UTF_8));Toast.makeText(this,"Yedek kaydedildi",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"Yedek kaydedilemedi",Toast.LENGTH_LONG).show();}}}
+    @Override public boolean dispatchGenericMotionEvent(MotionEvent e){if(scroll!=null&&e.getAction()==MotionEvent.ACTION_SCROLL&&e.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER)){float delta=e.getAxisValue(MotionEvent.AXIS_SCROLL);if(delta!=0){scroll.scrollBy(0,Math.round(-delta*dp(38)));return true;}}return super.dispatchGenericMotionEvent(e);}
     @Override public void onBackPressed(){if(!page.equals("home"))show("home");else super.onBackPressed();}
 }
