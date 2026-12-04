@@ -34,7 +34,7 @@ public class WatchActivity extends Activity {
     LinearLayout body; ScrollView scroll; TextView live,subtitle,adjustValue; Ring ring; String export;
     int statsDays=1,adjustDraft=1,adjustMin=1,adjustMax=180;
     final java.util.LinkedHashSet<String> favorites=new java.util.LinkedHashSet<>();
-    int historyOffset=0,calendarScale=2,calendarScrollY=0; boolean calendarWeek=false,calendarJump=true; String entryReturn="history"; CalendarGrid calendarGrid; LinearLayout calendarHeader; String entryId=null,entryCat="",entryNote=""; long entryStart=0,entryEnd=0,entryAnchor=0; TextView adjustPreview; boolean adjustClock=false; String adjustLabel="",adjustReturn="settings"; boolean adjustElapsed=false; IntAction adjustAction; float rotaryRemainder=0;
+    int historyOffset=0,calendarScale=2,calendarScrollY=0; boolean calendarJump=true; String entryReturn="history"; CalendarGrid calendarGrid; LinearLayout calendarHeader; String entryId=null,entryCat="",entryNote=""; long entryStart=0,entryEnd=0,entryAnchor=0; TextView adjustPreview; boolean adjustClock=false; String adjustLabel="",adjustReturn="settings"; boolean adjustElapsed=false; IntAction adjustAction; float rotaryRemainder=0;
     final Runnable ticker=new Runnable(){public void run(){boolean changed=advance(System.currentTimeMillis(),true);if(changed)show(page.equals("adjust")&&adjustElapsed?"home":page);else refresh();maybeAutoSync();handler.postDelayed(this,1000);}};
     @Override public void onCreate(Bundle b){super.onCreate(b);store=getSharedPreferences("native_watch_v1",MODE_PRIVATE);load();advance(System.currentTimeMillis(),false);show("calendar");}
     @Override protected void onResume(){super.onResume();syncVisible=true;Wearable.getMessageClient(this).addListener(syncListener).addOnFailureListener(e->{syncStatus="Bağlantı hazır değil";});handler.removeCallbacks(ticker);handler.post(ticker);}
@@ -179,34 +179,33 @@ public class WatchActivity extends Activity {
             historyOffset=n;calendarJump=true;show("calendar");
         },c.get(Calendar.YEAR),c.get(Calendar.MONTH),c.get(Calendar.DAY_OF_MONTH));picker.show();
     }
-    long calendarFirst(){long a=historyStart();if(!calendarWeek)return a;Calendar c=Calendar.getInstance();c.setTimeInMillis(a);return shiftDay(a,-((c.get(Calendar.DAY_OF_WEEK)+5)%7));}
+    long calendarFirst(){return historyStart();}
     TextView calendarControl(String label,float size,int tint,String desc,Runnable run){
         TextView v=text(label,size,tint);v.setMinHeight(dp(40));v.setContentDescription(desc);v.setClickable(true);v.setFocusable(true);v.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22ffffff),null,bg(Color.WHITE,0,16)));v.setOnClickListener(w->{w.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);run.run();});return v;
     }
     void calendarMenu(){
-        String[] options={active>=0?"Aktif kayıt · "+name(active):"Aktivite başlat","Yeni kayıt","Bugüne dön",calendarWeek?"Gün görünümü":"Hafta görünümü","Yakınlaştır","Uzaklaştır","24 saat görünümü","Geçmiş / liste","Odak","Rapor","Eşitle","Ayarlar"};
+        String[] options={active>=0?"Aktif kayıt · "+name(active):"Aktivite başlat","Yeni kayıt","Bugüne dön","Yakınlaştır","Uzaklaştır","24 saat görünümü","Geçmiş / liste","Odak","Rapor","Eşitle","Ayarlar"};
         new AlertDialog.Builder(this).setItems(options,(d,i)->{switch(i){
             case 0:show("home");break;
             case 1:newEntry();break;
             case 2:historyOffset=0;calendarJump=true;show("calendar");break;
-            case 3:calendarWeek=!calendarWeek;calendarJump=true;show("calendar");break;
-            case 4:zoomCalendar(1);break;
-            case 5:zoomCalendar(-1);break;
-            case 6:calendarScale=0;calendarJump=true;save();show("calendar");break;
-            case 7:show("history");break;
-            case 8:show("focus");break;
-            case 9:show("day");break;
-            case 10:startSync();break;
-            case 11:show("settings");break;
+            case 3:zoomCalendar(1);break;
+            case 4:zoomCalendar(-1);break;
+            case 5:calendarScale=0;calendarJump=true;save();show("calendar");break;
+            case 6:show("history");break;
+            case 7:show("focus");break;
+            case 8:show("day");break;
+            case 9:startSync();break;
+            case 10:show("settings");break;
         }}).show();
     }
     void showCalendar(){
-        String date=calendarWeek?stamp(calendarFirst(),"d MMM")+"–"+stamp(shiftDay(calendarFirst(),6),"d MMM"):historyOffset==0?"Bugün":stamp(historyStart(),"d MMM");
-        calendarHeader.addView(calendarControl("‹",23,MUTED,"Önceki "+(calendarWeek?"hafta":"gün"),()->calendarMove(calendarWeek?-7:-1)),new LinearLayout.LayoutParams(dp(32),-2));
+        String date=historyOffset==0?"Bugün":stamp(historyStart(),"d MMM");
+        calendarHeader.addView(calendarControl("‹",23,MUTED,"Önceki gün",()->calendarMove(-1)),new LinearLayout.LayoutParams(dp(32),-2));
         TextView dateButton=calendarControl(date,13,WHITE,"Tarih seç: "+date,this::calendarDatePicker);dateButton.setMaxLines(1);dateButton.setEllipsize(android.text.TextUtils.TruncateAt.END);calendarHeader.addView(dateButton,new LinearLayout.LayoutParams(0,-2,1));
-        calendarHeader.addView(calendarControl("›",23,MUTED,"Sonraki "+(calendarWeek?"hafta":"gün"),()->calendarMove(calendarWeek?7:1)),new LinearLayout.LayoutParams(dp(32),-2));
+        calendarHeader.addView(calendarControl("›",23,MUTED,"Sonraki gün",()->calendarMove(1)),new LinearLayout.LayoutParams(dp(32),-2));
         calendarHeader.addView(calendarControl("⋮",21,ACCENT,"Takvim menüsü",this::calendarMenu),new LinearLayout.LayoutParams(dp(32),-2));
-        calendarGrid=new CalendarGrid(calendarFirst(),calendarWeek?7:1,calendarHourDp[calendarScale]);final CalendarGrid grid=calendarGrid;add(grid,24*calendarHourDp[calendarScale]+grid.headerDp+8,0);
+        calendarGrid=new CalendarGrid(calendarFirst(),1,calendarHourDp[calendarScale]);final CalendarGrid grid=calendarGrid;add(grid,24*calendarHourDp[calendarScale]+grid.headerDp+8,0);
         final ScrollView sc=scroll;final boolean jump=calendarJump;calendarJump=false;
         sc.post(()->{if(scroll!=sc||calendarGrid!=grid)return;if(jump){if(historyOffset==0&&calendarScale>0){long now=System.currentTimeMillis(),a=midnight(now),b=shiftDay(a,1);float y=grid.gridY(now,a,b);sc.scrollTo(0,Math.max(0,grid.getTop()+(int)y-sc.getHeight()/2));}else sc.scrollTo(0,0);}else sc.scrollTo(0,calendarScrollY);});
     }
@@ -256,7 +255,7 @@ public class WatchActivity extends Activity {
         @Override public boolean performClick(){super.performClick();return true;}
         void tap(float x,float y){
             if(x<gutter)return;int col=Math.max(0,Math.min(days-1,(int)((x-gutter)/colWidth())));long a=shiftDay(first,col),b=shiftDay(a,1);
-            if(days==7){long selected=a;int n=historyOffset;long cur=historyStart();while(cur<selected){cur=shiftDay(cur,1);n++;}while(cur>selected){cur=shiftDay(cur,-1);n--;}historyOffset=n;calendarWeek=false;calendarJump=true;show("calendar");return;}
+            
             if(y<dp(headerDp)||y>dp(headerDp+24*hourDp))return;long now=System.currentTimeMillis();long at=a+(long)((y-dp(headerDp))/(float)dp(24*hourDp)*(b-a));at=Math.min(b-1,Math.max(a,at));
             for(int i=0;i<logs.length();i++){JSONObject l=logs.optJSONObject(i);if(l!=null&&l.optLong("start")<=at&&at<l.optLong("end")){editExisting(l.optString("id"));return;}}
             if(active>=0&&at>=started&&at<Math.min(now,activeBoundary())){editElapsed();return;}
