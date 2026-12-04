@@ -284,7 +284,7 @@ function wearSync(request){
    if(d.focus.status==='running'||document.querySelector('dialog[open]'))throw Error('Telefonda odak seansını duraklat ve düzenleme penceresini kapat.');
    settleActive();
    let merged=mergeWearState(d,request.state,request.base||null);
-   const changed=JSON.stringify(syncProjection(d))!==JSON.stringify(syncProjection(merged));
+   const changed=JSON.stringify(syncProjection(d))!==JSON.stringify(syncProjection(merged))||JSON.stringify(d.cats)!==JSON.stringify(merged.cats);
    if(changed){localStorage.setItem(KEY,JSON.stringify(merged));d=merged;storage=true;}
    $('syncStatus').textContent='Saat ile eşitlendi: '+new Date().toLocaleTimeString('tr-TR');
    if(changed)render();
