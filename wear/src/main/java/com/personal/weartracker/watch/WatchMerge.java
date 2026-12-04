@@ -4,6 +4,12 @@ import java.util.*;
 
 /** Rebase watch changes made while a sync acknowledgement was in flight. */
 final class WatchMerge {
+    static int previousCategory(JSONArray logs,String[] ids,int active,long started){
+        int best=-1;long last=Long.MIN_VALUE;
+        for(int k=0;k<logs.length();k++){JSONObject v=logs.optJSONObject(k);if(v==null)continue;long end=v.optLong("end");if(end>started||end<=last)continue;
+            for(int c=0;c<ids.length;c++)if(c!=active&&ids[c].equals(v.optString("cat"))){best=c;last=end;break;}}
+        return best;
+    }
     static Map<String,JSONObject> map(JSONObject s)throws JSONException{
         Map<String,JSONObject> m=new LinkedHashMap<>();JSONArray a=s.getJSONArray("logs");
         for(int i=0;i<a.length();i++){JSONObject l=a.getJSONObject(i);m.put(l.getString("id"),l);}return m;

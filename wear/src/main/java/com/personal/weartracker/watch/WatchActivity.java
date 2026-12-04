@@ -51,19 +51,17 @@ public class WatchActivity extends Activity {
     void selectCategory(int i){if(active==i&&i>=0){activeActions();return;}choose(i);}
     int previousCategory(){
         if(active<0)return -1;
-        int best=-1;long last=Long.MIN_VALUE;
-        for(int k=0;k<logs.length();k++){JSONObject l=logs.optJSONObject(k);if(l==null)continue;int c=catIndex(l.optString("cat"));long end=l.optLong("end");if(c>=0&&c!=active&&end<=started&&end>last){best=c;last=end;}}
-        return best;
+        return WatchMerge.previousCategory(logs,catIds,active,started);
     }
     void activeActions(){
-        if(active<0)return;final int expected=active;final long since=started;int previous=previousCategory();
+        if(active<0)return;final int expected=active;final long since=started;final int previous=previousCategory();
         java.util.ArrayList<String> labels=new java.util.ArrayList<>();java.util.ArrayList<Runnable> actions=new java.util.ArrayList<>();
         labels.add(previous>=0?"Son · "+name(previous)+" →":"Son · Bitir");
-        actions.add(()->{if(active!=expected||started!=since){toast("Aktif kayıt değişti");return;}choose(previousCategory());});
+        actions.add(()->{if(active!=expected||started!=since){toast("Aktif kayıt değişti");return;}if(previousCategory()!=previous){toast("Önceki kayıt değişti. Tekrar seç.");return;}choose(previous);});
         if(previous>=0){labels.add("Sadece bitir");actions.add(()->{if(active==expected&&started==since)stopActivity();else toast("Aktif kayıt değişti");});}
-        labels.add("Süreyi düzenle");actions.add(this::editElapsed);
+        labels.add("Süreyi düzenle");actions.add(()->{if(active==expected&&started==since)editElapsed();else toast("Aktif kayıt değişti");});
         labels.add("Son kaydın bitişinden başlat");actions.add(()->extendToLastEnd(expected,since));
-        labels.add("Not ekle");actions.add(this::activeNoteDialog);
+        labels.add("Not ekle");actions.add(()->{if(active==expected&&started==since)activeNoteDialog();else toast("Aktif kayıt değişti");});
         new AlertDialog.Builder(this).setTitle(name(expected)).setItems(labels.toArray(new String[0]),(d,i)->actions.get(i).run()).setNegativeButton("İptal",null).show();
     }
     void extendToLastEnd(int expected,long since){
@@ -77,7 +75,7 @@ public class WatchActivity extends Activity {
             started=candidate;if(!save())started=since;else requestQuickSync();show("home");
         }).show();
     }
-    void requestQuickSync(){if(autoSync)nextAutoSync=Math.min(nextAutoSync,System.currentTimeMillis()+1500);}
+    void requestQuickSync(){if(autoSync)nextAutoSync=System.currentTimeMillis()+1500;}
     void choose(int i){long now=System.currentTimeMillis();advance(now,false);if(i>=0&&plannedNow(now)){Toast.makeText(this,"Planlı kayıt var. Takvimden düzenle.",Toast.LENGTH_LONG).show();return;}int next=i;if(focusState==1){remaining=Math.max(0,deadline-now);focusState=2;deadline=0;closeActive(now);}switchTo(next,now);if(save())requestQuickSync();else load();show("home");}
     int phaseMinutes(){return phase==0?work:phase==1?rest:longRest;}
     String phaseName(){return phase==0?"Çalışma":phase==1?"Kısa mola":"Uzun mola";}

@@ -55,7 +55,7 @@ jobs:
           PY
           node --check /tmp/weartracker.js
           node tests/time-and-theme.cjs
-      - run: gradle --no-daemon :app:assembleDebug :wear:assembleDebug
+      - run: gradle --no-daemon :wear:testDebugUnitTest :app:assembleDebug :wear:assembleDebug
       - name: Verify final APK signing certificate
         shell: bash
         run: |
