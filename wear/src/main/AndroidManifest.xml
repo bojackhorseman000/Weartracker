@@ -17,5 +17,6 @@
             <meta-data android:name="android.support.wearable.complications.SUPPORTED_TYPES" android:value="SHORT_TEXT,LONG_TEXT"/>
             <meta-data android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS" android:value="300"/>
         </service>
+        <service android:name=".WatchSyncService" android:exported="true"><intent-filter><action android:name="com.google.android.gms.wearable.DATA_CHANGED"/><data android:scheme="wear" android:host="*" android:pathPrefix="/weartracker/v2/ack/"/><data android:scheme="wear" android:host="*" android:path="/weartracker/v2/phone"/></intent-filter></service>
     </application>
 </manifest>
