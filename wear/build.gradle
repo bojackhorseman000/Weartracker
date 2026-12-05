@@ -11,8 +11,8 @@ android {
         applicationId 'com.personal.weartracker'
         minSdk 30
         targetSdk 34
-        versionCode 28
-        versionName '3.0-watch'
+        versionCode 30
+        versionName '3.1-watch'
     }
     signingConfigs {
         if (persistentKey) {

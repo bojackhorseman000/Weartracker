@@ -114,3 +114,5 @@ run("d.logs.push({id:'later',cat:'c1',start:n-30000,end:n-10000,note:''})");
 assert.equal(run("wearSync(req).state.logs.length"),1);
 assert.equal(run("d.logs.length"),2);
 console.log('Concurrent active transition, duplicate record and retry receipt checks passed.');
+
+assert.ok(html.includes('ar.push(reportColor(c.color)')&&html.includes('bar.style.background=reportColor(c.color)'));
