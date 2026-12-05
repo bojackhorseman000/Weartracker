@@ -40,9 +40,10 @@ final class WatchSync {
             JSONObject local=snapshot(s),base=s.optJSONObject("syncBase");
             if(req==null){
                 JSONArray conflicts=local.optJSONArray("conflicts");
-                if(!force&&base!=null&&MergeEngine.equalTracking(local,base)&&(conflicts==null||conflicts.length()==0))return;
-                req=new JSONObject().put("token",UUID.randomUUID().toString()).put("state",local).put("base",base==null?JSONObject.NULL:base);
-                if(!q.edit().putString("request",req.toString()).commit())throw new IllegalStateException("Eşitleme kuyruğu saklanamadı");
+                if(!force&&!q.getBoolean("pull",false)&&base!=null&&MergeEngine.equalTracking(local,base)&&(conflicts==null||conflicts.length()==0))return;
+                String client=q.getString("client","");if(client.isEmpty())client=UUID.randomUUID().toString();long seq=q.getLong("seq",0)+1;
+                req=new JSONObject().put("token",UUID.randomUUID().toString()).put("client",client).put("seq",seq).put("state",local).put("base",base==null?JSONObject.NULL:base);
+                if(!q.edit().putString("request",req.toString()).putString("client",client).putLong("seq",seq).putBoolean("pull",false).commit())throw new IllegalStateException("Eşitleme kuyruğu saklanamadı");
             }
             String token=req.getString("token");
             if(!force&&token.equals(lastPublished))return;
@@ -50,7 +51,7 @@ final class WatchSync {
             lastRetry=System.currentTimeMillis();publishing=true;
             JSONObject send=req;
             worker.execute(()->{
-                try{SyncData.put(c,SyncWire.V2_REQUEST,send).addOnCompleteListener(task->{publishing=false;if(task.isSuccessful()){lastPublished=token;status(c,"Bağlantı bekleniyor / aktarım sırada");}else{lastPublished="";status(c,"Aktarım bekliyor");}});}
+                try{SyncData.put(c,SyncWire.V2_REQUEST,send).addOnCompleteListener(task->{publishing=false;if(task.isSuccessful()){String still=queue(c).getString("request","");try{if(!still.isEmpty()&&token.equals(new JSONObject(still).optString("token"))){lastPublished=token;status(c,"Bağlantı bekleniyor / aktarım sırada");}else kick(c,false,false);}catch(Exception ignored){}}else{lastPublished="";status(c,"Aktarım bekliyor");}});}
                 catch(Exception e){main.post(()->{publishing=false;lastPublished="";status(c,"Aktarım bekliyor: "+e.getMessage());});}
             });
         }catch(Exception e){status(c,"Eşitleme bekliyor: "+e.getMessage());}
@@ -78,7 +79,7 @@ final class WatchSync {
             // Archives included in this request have already reached the phone.
             Set<String> delivered=new HashSet<>();JSONArray sa=sent.optJSONArray("conflicts");if(sa!=null)for(int i=0;i<sa.length();i++)delivered.add(sa.getJSONObject(i).getString("id"));
             JSONArray left=new JSONArray(),la=local.optJSONArray("conflicts");if(la!=null)for(int i=0;i<la.length();i++)if(!delivered.contains(la.getJSONObject(i).getString("id")))left.put(la.getJSONObject(i));
-            local.put("conflicts",left);
+            local.put("conflicts",left);local.put("cats",remote.getJSONArray("cats"));
             JSONObject merged=MergeEngine.merge(local,remote,sent,System.currentTimeMillis());
             JSONArray cats=merged.getJSONArray("cats"),oldCats=s.getJSONArray("cats");
             JSONObject before=local.optJSONObject("active"),active=merged.optJSONObject("active");
@@ -94,7 +95,7 @@ final class WatchSync {
             kick(c,false,false);
         }catch(Exception e){status(c,"Eşitleme bekliyor: "+e.getMessage());Log.w("WearTracker","Ack apply",e);}
     }
-    static void signal(Context c){main.post(()->kick(c,false,true));}
+    static void signal(Context c){main.post(()->{queue(c).edit().putBoolean("pull",true).commit();kick(c,false,true);});}
     static void handle(Context c,DataItem item,String own){
         String path=item.getUri().getPath();if(path==null)return;
         try{if(path.equals(SyncWire.V2_ACK+own))receive(c,SyncData.read(c,item));else if(path.equals(SyncWire.V2_SIGNAL))signal(c);}

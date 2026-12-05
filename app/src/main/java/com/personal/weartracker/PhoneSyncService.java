@@ -21,7 +21,7 @@ public final class PhoneSyncService extends WearableListenerService {
         }
     }
     @Override public void onDataChanged(DataEventBuffer events){
-        for(DataEvent event:events)if(event.getType()==DataEvent.TYPE_CHANGED){DataItem item=event.getDataItem().freeze();if(SyncWire.V2_REQUEST.equals(item.getUri().getPath()))worker.execute(()->process(getApplicationContext(),item));}
+        for(DataEvent event:events)if(event.getType()==DataEvent.TYPE_CHANGED){DataItem item=event.getDataItem().freeze();if(SyncWire.V2_REQUEST.equals(item.getUri().getPath()))process(getApplicationContext(),item);}
     }
     static void catchUp(Context context){
         Wearable.getDataClient(context).getDataItems().addOnSuccessListener(items->{try{for(DataItem item:items){DataItem copy=item.freeze();if(SyncWire.V2_REQUEST.equals(copy.getUri().getPath()))worker.execute(()->process(context,copy));}}finally{items.release();}});
