@@ -92,7 +92,8 @@ assert.throws(()=>run("mergeWearState(d,wa,common,n)"),/farklı/);
 run("d=defaults();wa=JSON.parse(JSON.stringify(d));wa.active={cat:'c6',start:n-30000,note:''}");
 assert.equal(run("mergeWearState(d,wa,null,n).active.cat"),'c6');
 run("d.active={cat:'c0',start:n-20000,note:''}");
-assert.throws(()=>run("mergeWearState(d,wa,null,n)"),/Aktif kayıt/);
+assert.equal(run("mergeWearState(d,wa,null,n).active.cat"),"c0");
+assert.equal(run("mergeWearState(d,wa,null,n).logs[0].cat"),"c6");
 console.log('Wear synchronization merge, deletions and conflict tests passed.');
 
 run("d=defaults();wa=JSON.parse(JSON.stringify(d));d.logs=[{id:'p',cat:'c0',start:n-120000,end:n-30000,note:''}];wa.logs=[{id:'w',cat:'c1',start:n-90000,end:n-10000,note:''}]");
@@ -100,3 +101,16 @@ assert.throws(()=>run("mergeWearState(d,wa,null,n)"),/Çakışan/);
 run("d=defaults();d.active={cat:'c6',start:n-120000,note:'ders'};common=JSON.parse(JSON.stringify(d));wa=JSON.parse(JSON.stringify(d));wa.active=null;wa.logs=[{id:'done',cat:'c6',start:n-120000,end:n-1000,note:'ders'}]");
 assert.equal(run("mergeWearState(d,wa,common,n).active"),null);
 assert.equal(run("mergeWearState(d,wa,common,n).logs[0].note"),'ders');
+
+run("d=defaults();wa=JSON.parse(JSON.stringify(d));d.active={cat:'c0',start:n-30000,note:''};wa.active={cat:'c6',start:n-30000,note:''}");
+assert.throws(()=>run("mergeWearState(d,wa,null,n)"),/Aktif kayıt/);
+run("d=defaults();wa=JSON.parse(JSON.stringify(d));d.logs=[{id:'phone',cat:'c0',start:n-90000,end:n-60000,note:''}];wa.logs=[{id:'watch',cat:'c0',start:n-90000,end:n-60000,note:''}]");
+assert.equal(run("mergeWearState(d,wa,null,n).logs.length"),1);
+run("d=defaults();wa=JSON.parse(JSON.stringify(d));d.active={cat:'c6',start:n-90000,note:''};wa.active={cat:'c6',start:n-60000,note:''}");
+assert.equal(run("mergeWearState(d,wa,null,n).active.start"),run("n-90000"));
+run("document.querySelector=()=>null; d=defaults();wa=JSON.parse(JSON.stringify(d));wa.logs=[{id:'first',cat:'c0',start:n-90000,end:n-60000,note:''}];var req={token:'retry-token',state:wa,base:null};var ack=wearSync(req)");
+assert.equal(run("ack.ok"),true);
+run("d.logs.push({id:'later',cat:'c1',start:n-30000,end:n-10000,note:''})");
+assert.equal(run("wearSync(req).state.logs.length"),1);
+assert.equal(run("d.logs.length"),2);
+console.log('Concurrent active transition, duplicate record and retry receipt checks passed.');
