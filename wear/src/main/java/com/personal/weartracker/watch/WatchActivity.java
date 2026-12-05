@@ -191,7 +191,7 @@ public class WatchActivity extends Activity {
         adjustValue=text(adjustClock?adjustClockText():String.valueOf(adjustDraft),adjustClock?38:42,WHITE);add(adjustValue,-2,12);
         adjustPreview=text(adjustClock?adjustDateText():(adjustElapsed?"Dakika önce · çerçeveyi döndür":"Çerçeveyi döndür"),11,MUTED);add(adjustPreview,-2,3);
         pair("−",ACCENT,false,()->changeDraft(-1),"+",ACCENT,false,()->changeDraft(1));
-        if(adjustClock||adjustElapsed)pair("−15",ACCENT,false,()->changeDraft(-15),"+15",ACCENT,false,()->changeDraft(15));if(adjustStartClock)button("Şimdi",ACCENT,false,()->changeDraft(adjustMax-adjustDraft));
+        if(adjustClock||adjustElapsed)pair("−15",ACCENT,false,()->changeDraft(-15),"+15",ACCENT,false,()->changeDraft(15));if(adjustStartClock)button("Şimdi",ACCENT,false,()->{adjustMax=(int)((System.currentTimeMillis()-clockAnchor)/MIN);changeDraft(adjustMax-adjustDraft);});
         pair("İptal",ACCENT,false,()->show(adjustReturn),"Kaydet",ACCENT,true,()->{try{if(adjustAction!=null){adjustAction.set(adjustDraft);if(!save()){load();show(adjustReturn);return;}requestQuickSync();}show(adjustReturn);}catch(IllegalArgumentException e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();}});
       }
       else {title("Ayarlar");button("Telefonla eşitle",ACCENT,false,this::startSync);add(text(syncStatus,11,MUTED),-2,5);button("Otomatik eşitleme "+(autoSync?"açık":"kapalı"),ACCENT,autoSync,()->{autoSync=!autoSync;nextAutoSync=0;save();show("settings");});add(text("İki uygulama açıkken",10,MUTED),-2,4);button("Çalışma · "+work+" dk",ACCENT,false,()->number("Çalışma",work,180,v->{work=v;}));button("Kısa mola · "+rest+" dk",ACCENT,false,()->number("Kısa mola",rest,120,v->{rest=v;}));button("Uzun mola · "+longRest+" dk",ACCENT,false,()->number("Uzun mola",longRest,180,v->{longRest=v;}));button("Uzun mola "+(longOn?"açık":"kapalı"),ACCENT,false,()->{longOn=!longOn;save();show("settings");});button("Seans · "+every,ACCENT,false,()->number("Seans sayısı",every,12,v->{every=v;}));button("İş · "+name(workCat),ACCENT,false,()->categorySetting(true));button("Mola · "+name(restCat),ACCENT,false,()->categorySetting(false));button("Kayıtsız zaman · "+(reminderMinutes==0?"kapalı":reminderMinutes+" dk"),ACCENT,reminderMinutes>0,this::reminderSettings);button("Odak bildirimi "+(focusAlerts?"açık":"kapalı"),ACCENT,focusAlerts,()->{focusAlerts=!focusAlerts;save();if(focusAlerts)alertPermission();show("settings");});button("JSON dışa aktar",ACCENT,false,this::exportJson);button("Geri",ACCENT,false,()->show("home"));}
@@ -223,7 +223,7 @@ public class WatchActivity extends Activity {
         };
         show("adjust");
     }
-    void changeDraft(int step){int next=Math.max(adjustMin,Math.min(adjustMax,adjustDraft+step));if(next==adjustDraft)return;adjustDraft=next;if(adjustValue!=null){adjustValue.setText(adjustClock?adjustClockText():String.valueOf(adjustDraft));if(adjustClock&&adjustPreview!=null)adjustPreview.setText(adjustDateText());adjustValue.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);}}
+    void changeDraft(int step){if(adjustStartClock)adjustMax=(int)((System.currentTimeMillis()-clockAnchor)/MIN);int next=Math.max(adjustMin,Math.min(adjustMax,adjustDraft+step));if(next==adjustDraft)return;adjustDraft=next;if(adjustValue!=null){adjustValue.setText(adjustClock?adjustClockText():String.valueOf(adjustDraft));if(adjustClock&&adjustPreview!=null)adjustPreview.setText(adjustDateText());adjustValue.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);}}
     void number(String label,int initial,int max,IntAction action){
         if(focusState!=0){Toast.makeText(this,"Önce odak seansını durdur",Toast.LENGTH_SHORT).show();return;}
         openAdjust(label,initial,max,"settings",v->{action.set(v);cycle=Math.min(cycle,every);ready(phase);});
@@ -434,10 +434,10 @@ public class WatchActivity extends Activity {
     }
     long activeBoundary(){long end=Long.MAX_VALUE;if(active>=0)for(int i=0;i<logs.length();i++){JSONObject l=logs.optJSONObject(i);if(l!=null&&l.optLong("start")>=started)end=Math.min(end,l.optLong("start"));}return end;}
     boolean plannedNow(long now){for(int i=0;i<logs.length();i++){JSONObject l=logs.optJSONObject(i);if(l!=null&&l.optLong("start")<=now&&now<l.optLong("end"))return true;}return false;}
-    void syncMessage(String s){syncStatus=s;if(!quietSync){Toast.makeText(this,s,Toast.LENGTH_LONG).show();if(page.equals("settings"))show("settings");}}
+    void syncMessage(String s){syncStatus=s;if(!quietSync){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}if(page.equals("settings"))show("settings");}
     void failSync(String token,String message){if(token.equals(syncToken)){syncToken=null;syncMessage(message);}}
     SharedPreferences syncQueue(){return getSharedPreferences("wear_sync_queue",MODE_PRIVATE);}
-    void clearPending(){syncQueue().edit().remove("request").apply();}
+    void clearPending(){syncQueue().edit().remove("request").commit();}
     void maybeAutoSync(){long now=System.currentTimeMillis();if(!autoSync||!syncVisible||syncToken!=null||focusState==1||!(page.equals("home")||page.equals("day")||page.equals("calendar"))||now<nextAutoSync)return;nextAutoSync=now+30000;startSync(true);}
     void startSync(){startSync(false);}
     void startSync(boolean quiet){

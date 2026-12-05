@@ -300,7 +300,7 @@ function wearSync(request){
    settleActive();
    let merged=mergeWearState(d,request.state,request.base||null);
    const changed=JSON.stringify(syncProjection(d))!==JSON.stringify(syncProjection(merged))||JSON.stringify(d.cats)!==JSON.stringify(merged.cats);
-   let receipt={token:request.token,ok:true,state:{version:1,cats:merged.cats,logs:merged.logs,active:merged.active}};
+   let receipt={token:request.token,ok:true,state:JSON.parse(JSON.stringify({version:1,cats:merged.cats,logs:merged.logs,active:merged.active}))};
    // Commit the result and acknowledgement atomically so retries never repeat the merge.
    merged._wearReceipt=receipt;
    localStorage.setItem(KEY,JSON.stringify(merged));d=merged;storage=true;
