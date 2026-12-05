@@ -9,12 +9,12 @@ import java.util.concurrent.ExecutorService;
 
 public final class PhoneSyncService extends WearableListenerService {
     static final ExecutorService worker=Executors.newSingleThreadExecutor();
-    static void process(Context context,DataItem item){
+    static synchronized void process(Context context,DataItem item){
         String path=item.getUri().getPath(),node=item.getUri().getHost();if(!SyncWire.V2_REQUEST.equals(path)||node==null)return;
         JSONObject req=null;try{
             req=SyncData.read(context,item);
             JSONObject response=PhoneStore.accept(context,node,req);
-            SyncData.put(context,SyncWire.V2_ACK+node,response);
+            if(response!=null)SyncData.put(context,SyncWire.V2_ACK+node,response);
         }catch(Exception ex){
             Log.w("WearTracker","Background sync",ex);
             if(req!=null)try{SyncData.put(context,SyncWire.V2_ACK+node,new JSONObject().put("token",req.optString("token")).put("ok",false).put("retry",true).put("error","Eşitleme bekliyor: "+ex.getMessage()));}catch(Exception ignored){}

@@ -34,14 +34,14 @@ final class PhoneStore {
         boolean changed=existing==null||!MergeEngine.equalTracking(existing,merged);
         String out=merged.toString();
         if(!prefs(c).edit().putString("state",out).commit())throw new IllegalStateException("Telefon kaydı saklanamadı");
-        if(changed)signal(c);
+        if(changed)signal(c);if(existing==null)PhoneSyncService.catchUp(c.getApplicationContext());
         return out;
     }
     static synchronized JSONObject accept(Context c,String node,JSONObject request)throws Exception{
         String token=request.getString("token"),raw=read(c);
         if(raw.isEmpty())return new JSONObject().put("token",token).put("ok",false).put("retry",true).put("error","Telefonu ilk kez aç; mevcut kayıtlar taşınacak.");
         String client=request.optString("client","legacy");long seq=request.optLong("seq",0);String receiptKey="receipt_"+node+"_"+client,old=prefs(c).getString(receiptKey,"");
-        if(!old.isEmpty()){JSONObject cached=new JSONObject(old);if(token.equals(cached.optString("token")))return cached;if(seq>0&&seq<=cached.optLong("seq"))return new JSONObject().put("token",token).put("ok",false).put("retry",false).put("error","Eski eşitleme isteği");}
+        if(!old.isEmpty()){JSONObject cached=new JSONObject(old);if(token.equals(cached.optString("token")))return cached;if(seq>0&&seq<=cached.optLong("seq"))return null;}
         JSONObject current=new JSONObject(raw);
         JSONObject merged=MergeEngine.merge(current,request.getJSONObject("state"),request.optJSONObject("base"),System.currentTimeMillis());
         unlinkFocus(current,merged);

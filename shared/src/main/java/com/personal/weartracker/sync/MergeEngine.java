@@ -68,7 +68,7 @@ public final class MergeEngine {
         JSONObject la=local.optJSONObject("active"),ra=remote.optJSONObject("active"),ba=base==null?null:base.optJSONObject("active"),active;
         if(la!=null&&ra!=null&&!same(la,ra)&&!same(la,ba)&&!same(ra,ba)&&la.optLong("start")!=ra.optLong("start")){
             JSONObject first=la.optLong("start")<ra.optLong("start")?la:ra,second=first==la?ra:la;
-            if(first.optString("cat").equals(second.optString("cat"))&&first.optString("note").equals(second.optString("note")))active=first;
+            if(first.optString("cat").equals(second.optString("cat"))&&first.optString("note").equals(second.optString("note"))){active=first;ar.add("Aktif başlangıç saati iki cihazda farklı",second,first);}
             else{long start=first.getLong("start"),end=second.getLong("start");candidates.add(new Candidate(interval(first,start,end,"transition-"+key(signature(first)+"|"+end)),2));active=second;}
         }else active=pick(la,ra,ba,ar);
         candidates.sort(Comparator.comparingInt((Candidate x)->-x.priority).thenComparingLong(x->x.v.optLong("start")).thenComparing(x->x.v.optString("id")));

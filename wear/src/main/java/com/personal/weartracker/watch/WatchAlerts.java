@@ -6,7 +6,7 @@ import android.os.Build;
 import org.json.*;
 
 public final class WatchAlerts extends BroadcastReceiver {
-    static final String IDLE="com.personal.weartracker.IDLE_ALERT", FOCUS="com.personal.weartracker.FOCUS_ALERT";
+    static final String IDLE="com.personal.weartracker.IDLE_ALERT", FOCUS="com.personal.weartracker.FOCUS_ALERT", RETRY="com.personal.weartracker.SYNC_RETRY";
     static final long MIN=60000L;
     static JSONObject state(Context c){try{return new JSONObject(c.getSharedPreferences("native_watch_v1",Context.MODE_PRIVATE).getString("state","{}"));}catch(Exception e){return new JSONObject();}}
     static PendingIntent alarm(Context c,String action,int code){return PendingIntent.getBroadcast(c,code,new Intent(c,WatchAlerts.class).setAction(action),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);}
@@ -14,13 +14,14 @@ public final class WatchAlerts extends BroadcastReceiver {
         try{
             AlarmManager am=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);if(am==null)return;
             JSONObject s=state(c);long now=System.currentTimeMillis();int interval=s.optInt("reminderMinutes",0);int active=s.optInt("active",-1);
-            PendingIntent idle=alarm(c,IDLE,31),focus=alarm(c,FOCUS,32);am.cancel(idle);am.cancel(focus);
+            PendingIntent idle=alarm(c,IDLE,31),focus=alarm(c,FOCUS,32);am.cancel(idle);am.cancel(focus);PendingIntent retry=alarm(c,RETRY,33);am.cancel(retry);if(s.optBoolean("autoSync",true)&&!WatchSync.queue(c).getString("request","").isEmpty())am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,now+5*MIN,retry);
             android.content.SharedPreferences prefs=c.getSharedPreferences("watch_alerts",Context.MODE_PRIVATE);
             if(interval>0&&active<0){long from=Math.max(s.optLong("idleSince",now),prefs.getLong("lastIdle",0));long when=Math.max(now+1000,from+interval*MIN);am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,when,idle);}
             long end=s.optLong("deadline",0);if(s.optBoolean("focusAlerts",false)&&s.optInt("focusState")==1&&end>0&&prefs.getLong("lastFocus",0)!=end)am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,Math.max(now+1000,end),focus);
         }catch(Exception ignored){}
     }
     @Override public void onReceive(Context c,Intent i){
+        if(RETRY.equals(i.getAction())){WatchSync.catchUp(c);WatchSync.kick(c,false,true);schedule(c);return;}
         JSONObject s=state(c);long now=System.currentTimeMillis();android.content.SharedPreferences prefs=c.getSharedPreferences("watch_alerts",Context.MODE_PRIVATE);
         if(IDLE.equals(i.getAction())&&s.optInt("reminderMinutes",0)>0&&s.optInt("active",-1)<0){
             long from=Math.max(s.optLong("idleSince",now),prefs.getLong("lastIdle",0));

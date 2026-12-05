@@ -16,7 +16,7 @@ final class WatchSync {
     static WatchActivity visible;
     static String lastPublished="";
     static boolean publishing=false,scanning=false;
-    static long lastRetry=0;
+    static long lastRetry=0,lastCheck=0;
     static SharedPreferences state(Context c){return c.getSharedPreferences("native_watch_v1",Context.MODE_PRIVATE);}
     static SharedPreferences queue(Context c){return c.getSharedPreferences("wear_sync_v2",Context.MODE_PRIVATE);}
     static JSONObject disk(Context c)throws JSONException{return new JSONObject(state(c).getString("state","{}"));}
@@ -43,7 +43,7 @@ final class WatchSync {
                 if(!force&&!q.getBoolean("pull",false)&&base!=null&&MergeEngine.equalTracking(local,base)&&(conflicts==null||conflicts.length()==0))return;
                 String client=q.getString("client","");if(client.isEmpty())client=UUID.randomUUID().toString();long seq=q.getLong("seq",0)+1;
                 req=new JSONObject().put("token",UUID.randomUUID().toString()).put("client",client).put("seq",seq).put("state",local).put("base",base==null?JSONObject.NULL:base);
-                if(!q.edit().putString("request",req.toString()).putString("client",client).putLong("seq",seq).putBoolean("pull",false).commit())throw new IllegalStateException("Eşitleme kuyruğu saklanamadı");
+                if(!q.edit().putString("request",req.toString()).putString("client",client).putLong("seq",seq).putBoolean("pull",false).commit())throw new IllegalStateException("Eşitleme kuyruğu saklanamadı");WatchAlerts.schedule(c);
             }
             String token=req.getString("token");
             if(!force&&token.equals(lastPublished))return;
@@ -57,13 +57,14 @@ final class WatchSync {
         }catch(Exception e){status(c,"Eşitleme bekliyor: "+e.getMessage());}
     }
     static void receive(Context ctx,JSONObject ack){
-        Context c=ctx.getApplicationContext();
+        Context c=ctx.getApplicationContext();java.util.concurrent.CountDownLatch done=new java.util.concurrent.CountDownLatch(1);
         main.post(()->{try{
             String pending=queue(c).getString("request","");if(pending.isEmpty()||!new JSONObject(pending).optString("token").equals(ack.optString("token")))return;
-            if(!ack.optBoolean("ok")){status(c,ack.optString("error","Eşitleme bekliyor"));lastPublished="";return;}
+            if(!ack.optBoolean("ok")){status(c,ack.optString("error","Eşitleme bekliyor"));lastPublished="";WatchAlerts.schedule(c);return;}
             if(!queue(c).edit().putString("inbox",ack.toString()).commit())throw new IllegalStateException("Yanıt saklanamadı");
             drain(c);
-        }catch(Exception e){status(c,"Yanıt bekliyor: "+e.getMessage());}});
+        }catch(Exception e){status(c,"Yanıt bekliyor: "+e.getMessage());}finally{done.countDown();}});
+        if(Looper.myLooper()!=Looper.getMainLooper())try{done.await(10,java.util.concurrent.TimeUnit.SECONDS);}catch(InterruptedException e){Thread.currentThread().interrupt();}
     }
     static int index(JSONArray cats,String id){if(cats!=null)for(int i=0;i<cats.length();i++)if(id.equals(cats.optJSONObject(i).optString("id")))return i;return -1;}
     static String categoryId(JSONArray cats,int i){return cats!=null&&i>=0&&i<cats.length()?cats.optJSONObject(i).optString("id"):"";}
@@ -95,6 +96,7 @@ final class WatchSync {
             kick(c,false,false);
         }catch(Exception e){status(c,"Eşitleme bekliyor: "+e.getMessage());Log.w("WearTracker","Ack apply",e);}
     }
+    static void maybeRetry(Context c){long now=System.currentTimeMillis();if(now-lastCheck<30000)return;lastCheck=now;if(!queue(c).getString("request","").isEmpty()){catchUp(c);kick(c,false,now-lastRetry>=120000||lastPublished.isEmpty());}}
     static void signal(Context c){main.post(()->{queue(c).edit().putBoolean("pull",true).commit();kick(c,false,true);});}
     static void handle(Context c,DataItem item,String own){
         String path=item.getUri().getPath();if(path==null)return;
