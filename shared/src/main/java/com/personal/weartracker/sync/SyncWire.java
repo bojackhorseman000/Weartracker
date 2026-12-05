@@ -5,7 +5,8 @@ import java.util.zip.*;
 import org.json.JSONObject;
 public final class SyncWire {
  public static final String REQUEST="/weartracker/sync/v1/request", RESPONSE="/weartracker/sync/v1/response";
- private static final int MAX_WIRE=90000, MAX_JSON=2000000;
+ public static final String V2_REQUEST="/weartracker/v2/request", V2_ACK="/weartracker/v2/ack/", V2_SIGNAL="/weartracker/v2/phone";
+ private static final int MAX_WIRE=8_000_000, MAX_JSON=20_000_000;
  public static byte[] encode(JSONObject o)throws Exception{
   byte[] raw=o.toString().getBytes(StandardCharsets.UTF_8);
   if(raw.length>MAX_JSON)throw new IOException("Kayıt arşivi çok büyük; JSON yedeğini kullan.");
