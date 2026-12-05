@@ -44,8 +44,8 @@ public class MainActivity extends Activity {
         boolean watch = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_WATCH;
         web.loadUrl("file:///android_asset/index.html" + (watch ? "?watch=1" : ""));
     }
-    @Override protected void onResume(){super.onResume();syncVisible=true;Wearable.getMessageClient(this).addListener(syncListener).addOnFailureListener(e->message("Saat bağlantısı hazır değil."));}
-    @Override protected void onPause(){syncVisible=false;Wearable.getMessageClient(this).removeListener(syncListener);super.onPause();}
+    @Override protected void onResume(){super.onResume();PhoneSyncService.catchUp(getApplicationContext());}
+    @Override protected void onPause(){super.onPause();}
     private void onSyncRequest(MessageEvent e){
         if(!syncVisible||!SyncWire.REQUEST.equals(e.getPath()))return;
         String node=e.getSourceNodeId();
@@ -77,6 +77,9 @@ public class MainActivity extends Activity {
         getPreferences(MODE_PRIVATE).edit().putBoolean("lightTheme", light).apply();
     }
     final class Bridge {
+        @JavascriptInterface public String readTracking(){return PhoneStore.read(MainActivity.this);}
+        @JavascriptInterface public String saveTracking(String state,String base){try{return PhoneStore.saveUi(MainActivity.this,state,base);}catch(Exception ex){android.util.Log.e("WearTracker","Native save",ex);return "";}}
+        @JavascriptInterface public void requestTrackingSync(){PhoneStore.signal(MainActivity.this);PhoneSyncService.catchUp(getApplicationContext());}
         @JavascriptInterface public void focusAwake(boolean enabled) { runOnUiThread(() -> {
             if(enabled) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
