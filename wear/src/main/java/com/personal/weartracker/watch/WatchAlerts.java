@@ -21,6 +21,17 @@ public final class WatchAlerts extends BroadcastReceiver {
         }catch(Exception ignored){}
     }
     @Override public void onReceive(Context c,Intent i){
+        String action=i.getAction();
+        if(WatchVibration.ACTION.equals(action)){
+            if(!WatchVibration.deliverIfDue(c))WatchVibration.schedule(c);
+            return;
+        }
+        if(AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED.equals(action)){
+            WatchVibration.schedule(c);
+            return;
+        }
+        if(Intent.ACTION_BOOT_COMPLETED.equals(action))WatchVibration.restartAfterBoot(c);
+        else if(Intent.ACTION_MY_PACKAGE_REPLACED.equals(action))WatchVibration.schedule(c);
         if(RETRY.equals(i.getAction())){WatchSync.catchUp(c);WatchSync.kick(c,false,true);schedule(c);return;}
         JSONObject s=state(c);long now=System.currentTimeMillis();android.content.SharedPreferences prefs=c.getSharedPreferences("watch_alerts",Context.MODE_PRIVATE);
         if(IDLE.equals(i.getAction())&&s.optInt("reminderMinutes",0)>0&&s.optInt("active",-1)<0){
