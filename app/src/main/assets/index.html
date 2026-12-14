@@ -194,9 +194,10 @@ input,select{min-height:43px}
 <div class="logfield"><label for="logStart">Başlangıç zamanı</label><input id="logStart" type="datetime-local" step="1" required><div class="quick" data-time="logStart"></div></div>
 <div class="logfield"><div class="row between"><label for="logEnd">Bitiş zamanı</label><button type="button" id="endNow" class="plain">＋ Bitiş ekle</button><button type="button" id="endClear" class="plain" hidden>Temizle</button></div><input id="logEnd" type="datetime-local" step="1"><p id="runningHint" hidden>Bitiş boş bırakılırsa kayıt çalışmaya devam eder.</p><div class="quick" data-time="logEnd"></div></div>
 <div class="row between logfield logduration"><span>Süre</span><strong id="logDuration">—</strong></div>
+<p id="logError" class="error" role="alert" hidden></p><button type="button" id="logFit" hidden>Boş aralığa al</button>
 <p id="futureHint" class="notice" hidden>Bu kayıt geleceğe uzanıyor. Takvimde gösterilir; raporlara yalnızca geçen süre eklenir.</p>
 <div class="logfield"><label for="logNote">Not</label><textarea id="logNote" maxlength="250" placeholder="Not"></textarea></div>
-<p id="logError" class="error" role="alert"></p><button type="button" id="logDelete" class="danger" hidden>Görev girişini sil</button></form></dialog><script>
+<button type="button" id="logDelete" class="danger" hidden>Görev girişini sil</button></form></dialog><script>
 'use strict';
 const $=id=>document.getElementById(id), KEY='weartracker.v1', MIN=60000, HOUR=3600000;
 const initial=[['Uyku','Gece uykusu, şekerleme','#cfd9e2'],['Kişisel','Duş, giyinme, bakım','#e2f4db'],['Yeme-İçme','Yemek, kahve','#faf3d8'],['Ev İşleri','Temizlik, çamaşır','#e4dbd0'],['Dış İşler','Alışveriş, banka','#fbe4d8'],['Ulaşım','Bir yerden bir yere','#e9e9e9'],['Ders / Okul','Akademik çalışma','#d1e5d0'],['Öğrenme / Entelektüel','Merak için öğrenme','#cdeae6'],['Üretken','Kodlama, üretim','#d6d4ea'],['Fiziksel Aktivite','Spor, hareket','#e2d1ea'],['Sosyal','Arkadaşlar, aile','#d9ecf9'],['Eğlence','Keyif amaçlı faaliyet','#f8d3df'],['Dinlenme','Bilinçli mola','#f0eeec'],['Amaçsız','Plansız zaman tüketimi','#f8d5d3'],['Bekleme','Bir şeyi veya birini bekleme','#d6d6d6']];
@@ -207,12 +208,12 @@ const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Mat
 let nativeBase='',d=defaults(),storage=true;try{nativeBase=globalThis.AndroidBridge?.readTracking?.()||'';let raw=nativeBase||localStorage.getItem(KEY);if(raw){let saved=JSON.parse(raw);d=validate(saved);if(saved._lastSyncAt)d._lastSyncAt=saved._lastSyncAt;if(Array.isArray(saved.conflicts))d.conflicts=saved.conflicts;if(saved._wearReceipt&&typeof saved._wearReceipt.token==='string'&&saved._wearReceipt.state?.version===1)d._wearReceipt=saved._wearReceipt;}}catch(e){storage=false;warn('Yerel kayıt okunamadı veya desteklenmiyor. Yedek almanı öneririm.');}
 function warn(s){$('warning').textContent=s;$('warning').hidden=false}
 function validate(x){if(!x||x.version!==1||!Array.isArray(x.cats)||!Array.isArray(x.logs)||!x.cats.length)throw Error('Geçersiz yedek');let ids=new Set();let cats=x.cats.map(c=>{if(!c||typeof c.id!=='string'||ids.has(c.id)||typeof c.name!=='string'||!c.name.trim()||!/^#[0-9a-f]{6}$/i.test(c.color))throw Error('Geçersiz kategori');ids.add(c.id);return {id:c.id,name:c.name.slice(0,60),desc:String(c.desc||'').slice(0,100),color:c.color,goal:Math.min(1440,Math.max(0,Number(c.goal)||0)),goalType:c.goalType==='max'?'max':'min'}});let lIds=new Set();let logs=x.logs.map(l=>{if(!l||typeof l.id!=='string'||lIds.has(l.id)||!ids.has(l.cat)||!Number.isFinite(l.start)||!Number.isFinite(l.end)||l.end<=l.start)throw Error('Geçersiz kayıt');lIds.add(l.id);return {id:l.id,cat:l.cat,start:l.start,end:l.end,note:String(l.note||'').slice(0,250)}}).sort((a,b)=>a.start-b.start);if(logs.some((l,i)=>i&&l.start<logs[i-1].end))throw Error('Çakışan kayıtlar');let active=x.active;if(active&&(!ids.has(active.cat)||!Number.isFinite(active.start)||active.start>Date.now()+1000||logs.some(l=>l.start<active.start&&l.end>active.start)))throw Error('Geçersiz aktif kayıt');return {version:1,prefs:cleanPrefs(x.prefs),cats,logs,focus:cleanFocus(x.focus,ids),active:active?{cat:active.cat,start:active.start,note:String(active.note||'').slice(0,250)}:null}}
-function save(){try{
- if(globalThis.AndroidBridge?.saveTracking){let raw=AndroidBridge.saveTracking(JSON.stringify(d),nativeBase);if(!raw)throw Error('Native save failed');nativeBase=raw;let merged=JSON.parse(raw);Object.assign(d,merged);}
- localStorage.setItem(KEY,JSON.stringify(d));storage=true;$('warning').hidden=true
- }catch(e){storage=false;warn('Kalıcı kayıt başarısız. JSON yedeğini dışa aktar.')}}
-function pullNative(){
- if(!globalThis.AndroidBridge?.readTracking||document.querySelector('dialog[open]')||!storage)return;
+function save(){let nativeSaved=false;try{
+ if(globalThis.AndroidBridge?.saveTracking){let raw=AndroidBridge.saveTracking(JSON.stringify(d),nativeBase);if(!raw)throw Error('Native save failed');nativeBase=raw;let merged=JSON.parse(raw);Object.assign(d,merged);nativeSaved=true;}
+ localStorage.setItem(KEY,JSON.stringify(d));storage=true;$('warning').hidden=true;return true;
+ }catch(e){storage=false;warn('Kalıcı kayıt başarısız. JSON yedeğini dışa aktar.');return nativeSaved}}
+function pullNative(allowEditor=false){
+ if(!globalThis.AndroidBridge?.readTracking||!allowEditor&&document.querySelector('dialog[open]')||!storage)return;
  try{let raw=AndroidBridge.readTracking();if(!raw||raw===nativeBase)return;let incoming=JSON.parse(raw),clean=validate(incoming);d={...clean,conflicts:incoming.conflicts||[],_lastSyncAt:incoming._lastSyncAt||0};nativeBase=raw;localStorage.setItem(KEY,JSON.stringify(d));render();}catch(e){warn('Saatten gelen veri okunamadı; özgün kayıtlar korunuyor.')}
 }
 function cat(id){return d.cats.find(c=>c.id===id)}function el(tag,t,cl){let e=document.createElement(tag);if(t!=null)e.textContent=t;if(cl)e.className=cl;return e}function button(t,fn,cl){let e=el('button',t,cl);e.type='button';e.onclick=fn;return e}function setColor(e,c){e.style.setProperty('--c',c)}
@@ -220,19 +221,71 @@ function startDay(v){let t=new Date(v),[h,m]=d.prefs.day.split(':').map(Number);
 function activeLimit(active=d.active,logs=d.logs){return active?logs.reduce((limit,l)=>l.start>=active.start?Math.min(limit,l.start):limit,Infinity):Infinity}
 function all(now=Date.now()){let end=Math.min(now,activeLimit());return d.logs.concat(d.active&&end>d.active.start?[{id:'active',cat:d.active.cat,start:d.active.start,end,note:d.active.note||''}]:[])}function overlap(l,a,b){return Math.max(0,Math.min(l.end,b)-Math.max(l.start,a))}function totals(a,b,now=Date.now()){let end=Math.min(b,now),values=new Map();if(end>a)for(let l of all(now)){let ms=overlap(l,a,end);if(ms)values.set(l.cat,(values.get(l.cat)||0)+ms)}return d.cats.map(c=>({...c,ms:values.get(c.id)||0}))}function sum(ts){return ts.reduce((s,t)=>s+t.ms,0)}function available(a,b){return Math.max(0,Math.min(b,Date.now())-a)}
 let page='today',calDate=startDay(Date.now()),calDays=1,histDate=calDate,histAll=false,repDate=calDate,period='day',graph='pie',editCat=null,editLog=null;
+// The visible inputs use seconds. Keep the exact timestamp until that field is edited.
+const logTimes={};
+let originalLog=null;
+function loggedRecordChanged(){
+  if(!editLog)return false;
+  const current=editLog==='active'?d.active:d.logs.find(l=>l.id===editLog);
+  return !current||!originalLog||current.cat!==originalLog.cat||current.start!==originalLog.start||
+    (current.end??null)!==(originalLog.end??null)||(current.note||'')!==(originalLog.note||'');
+}
+function setLogTime(id,value){
+  const field=$(id);
+  field.value=value===null?'':dateTime(value);
+  logTimes[id]={display:field.value,value};
+}
+function getLogTime(id){
+  const value=$(id).value,stored=logTimes[id];
+  if(stored&&value===stored.display)return stored.value;
+  return value?+new Date(value):null;
+}
+function occupiedForEntry(id,now){
+  return all(now).filter(l=>l.id!==id&&l.end>l.start).sort((a,b)=>a.start-b.start);
+}
+function entryCollision(occupied,start,end,open){
+  return occupied.find(l=>start<end&&l.start<end&&start<l.end||open&&l.start<=end&&end<l.end);
+}
+function previousLogEnd(occupied,end,open){
+  let last=null;
+  for(const l of occupied)if(l.id!=='active'&&l.end<=end&&(last===null||l.end>last))last=l.end;
+  return !open&&last===end?null:last;
+}
+function latestLogGap(occupied,from,to,duration){
+  if(!(from<to&&duration>0))return null;
+  let cursor=from,gap=null;
+  for(const l of occupied){
+    if(l.end<=cursor)continue;
+    if(l.start>=to)break;
+    if(l.start>cursor){const end=Math.min(l.start,to);gap={start:Math.max(cursor,end-duration),end};}
+    cursor=Math.max(cursor,l.end);
+    if(cursor>=to)return gap;
+  }
+  if(cursor<to)gap={start:Math.max(cursor,to-duration),end:to};
+  return gap;
+}
+function entryTimeProblem(id,start,end,now,occupied=occupiedForEntry(id,now)){
+  const open=end===null;
+  if(!Number.isFinite(start))return 'Geçerli bir başlangıç gir.';
+  if(!open&&(!Number.isFinite(end)||end<=start))return 'Bitiş başlangıçtan sonra olmalı.';
+  if(id==='active'&&!d.active)return 'Bu aktif kayıt sona erdi. Takvimden yeniden aç.';
+  if(open&&start>now)return 'Aktif kayıt gelecekte başlayamaz.';
+  if(id!=='active'&&open&&d.active)return 'Bu süre aktif kayıtla çakışıyor.';
+  const conflict=entryCollision(occupied,start,open?now:end,open);
+  if(!conflict)return '';
+  const label=(conflict.id==='active'?'Aktif kayıt · ':'')+(cat(conflict.cat)?.name||'Kayıt');
+  const format=t=>new Date(t).toLocaleString('tr-TR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  return label+' ile çakışıyor. '+format(conflict.start)+' – '+format(conflict.end);
+}
 function settleActive(now=Date.now()){let old=d.active,limit=activeLimit();if(!old||now<limit)return false;if(limit>old.start&&(!d.prefs.short||limit-old.start>=MIN))d.logs.push({id:uid(),cat:old.cat,start:old.start,end:limit,note:old.note||''});d.active=null;save();return true}
 function choose(id){let now=Date.now();focusAdvance(now,false);settleActive(now);let old=d.active;if(id!==null&&d.logs.some(l=>l.start<=now&&now<l.end)){alert('Şu anda planlanmış bir kayıt var. Yeni aktivite başlatmadan önce takvimden bu kaydı düzenle.');render();return;}if(old&&now>old.start&&(!d.prefs.short||now-old.start>=MIN))d.logs.push({id:uid(),cat:old.cat,start:old.start,end:now,note:old.note||''});d.active=id===null||old?.cat===id?null:{cat:id,start:now,note:''};save();render()}
 function editEntry(id,catId,start,end,note,now=Date.now()){
   const activeEdit=id==='active', open=end===null;
   if(!cat(catId)||!Number.isFinite(start))throw Error('Geçerli bir kategori ve başlangıç gir.');
-  if(!open&&(!Number.isFinite(end)||end<=start))throw Error('Bitiş başlangıçtan sonra olmalı.');
-  if(activeEdit&&!d.active)throw Error('Bu aktif kayıt sona erdi. Takvimden yeniden aç.');
   if(id&&id!=='active'&&!d.logs.some(l=>l.id===id))throw Error('Kayıt bulunamadı.');
-  if(open&&start>now)throw Error('Aktif kayıt gelecekte başlayamaz.');
+  const problem=entryTimeProblem(id,start,end,now);
+  if(problem)throw Error(problem);
   const other=d.logs.filter(l=>l.id!==id);
-  const until=open?now:end;
-  if(other.some(l=>l.start<until&&l.end>start)||open&&other.some(l=>l.start<=now&&now<l.end))throw Error('Bu süre başka bir kayıtla çakışıyor.');
-  if(!activeEdit&&d.active&&(open||start<Math.min(now,activeLimit())&&end>d.active.start))throw Error('Bu süre aktif kayıtla çakışıyor.');
   note=String(note||'').slice(0,250);
   if(open){d.logs=other;d.active={cat:catId,start,note};}
   else{const entry={id:activeEdit||!id?uid():id,cat:catId,start,end,note};d.logs=other.concat(entry);if(activeEdit)d.active=null;}
@@ -334,10 +387,30 @@ function renderReport(){document.querySelectorAll('[data-avg]').forEach(b=>b.cla
 function renderSyncInfo(){let a=d.conflicts||[];$('syncStatus').textContent=d._lastSyncAt?'Son başarılı eşitleme: '+new Date(d._lastSyncAt).toLocaleString('tr-TR'):'Otomatik eşitleme · Bağlantı bekleniyor';$('syncConflicts').hidden=!a.length;$('conflictCount').textContent='('+a.length+')';let list=$('conflictList');list.replaceChildren();a.slice().reverse().slice(0,100).forEach(c=>{let v=c.record||{},row=el('div',null,'entry'),body=el('div',null,'grow');body.append(el('strong',cat(v.cat)?.name||v.cat||'Kayıt'),el('small',new Date(v.start).toLocaleString('tr-TR')+(v.end?' – '+new Date(v.end).toLocaleString('tr-TR'):' · Aktif')),el('small',c.reason||''));if(v.note)body.append(el('small',v.note));row.append(body);list.append(row)});if(a.length>100)list.append(el('p','Tüm özgün kayıtlar JSON dosyasında bulunur.','muted'))}
 function renderSettings(){renderSyncInfo();let p=d.prefs;for(let [id,k] of Object.entries(prefFields)){let e=$(id);if(e.type==='checkbox')e.checked=p[k];else e.value=String(p[k])}let h=$('catSettings');h.replaceChildren();let q=$('catSearch').value.toLocaleLowerCase('tr');d.cats.filter(c=>(c.name+' '+c.desc).toLocaleLowerCase('tr').includes(q)).forEach(c=>{let r=el('div',null,'entry'),sw=el('div',null,'swatch');sw.style.background=c.color;let g=el('div',null,'grow');g.append(el('strong',c.name),el('small',c.desc+(c.goal?' · '+c.goal+' dk hedef':'')));r.append(sw,g,button('✎',()=>openCat(c),'plain'));h.append(r)})}
 function openCat(c){editCat=c?.id||null;$('catTitle').textContent=c?'Kategori düzenle':'Yeni kategori';$('catName').value=c?.name||'';$('catDesc').value=c?.desc||'';$('catColor').value=c?.color||'#d1e5d0';$('catGoal').value=c?.goal||0;$('catGoalType').value=c?.goalType||'min';$('catDialog').showModal()}
-function openLog(l){if(l?.id==='active'){if(!d.active)return;l={id:'active',...d.active,end:null}}editLog=l?.id||null;fillSelect($('logCat'));$('logCat').value=l?.cat||d.cats[0].id;let now=Date.now(),base=page==='calendar'?calDate:page==='history'&&!histAll?histDate:page==='report'?repDate:startDay(now);let end=base===startDay(now)?now:base+12*HOUR;$('logStart').value=dateTime(l?.start??end-30*MIN);$('logEnd').value=l?.id==='active'?'':dateTime(l?.end??end);$('logNote').value=l?.note||'';$('logError').textContent='';$('logDelete').hidden=!l;$('logTitle').textContent=l?.id==='active'?'Aktif görev':l?'Görev düzenle':'Görev girişi';$('logSave').textContent=l?'Bitti':'Ekle';updateLogDuration();$('logDialog').showModal()}
+function openLog(l){
+  if(l?.id==='active'){if(!d.active)return;l={id:'active',...d.active,end:null}}
+  editLog=l?.id||null;originalLog=l?{...l}:null;fillSelect($('logCat'));$('logCat').value=l?.cat||d.cats[0].id;
+  const now=Date.now(),base=page==='calendar'?calDate:page==='history'&&!histAll?histDate:page==='report'?repDate:startDay(now);
+  const end=base===startDay(now)?now:base+12*HOUR;
+  const gap=l?null:latestLogGap(occupiedForEntry(null,now),base,end,30*MIN);
+  setLogTime('logStart',l?.start??gap?.start??Math.max(base,end-30*MIN));
+  setLogTime('logEnd',l?.id==='active'?null:l?.end??gap?.end??Math.max(base+1000,end));
+  $('logNote').value=l?.note||'';$('logDelete').hidden=!l;
+  $('logTitle').textContent=l?.id==='active'?'Aktif görev':l?'Görev düzenle':'Görev girişi';
+  $('logSave').textContent='Kaydet';updateLogEditor();$('logDialog').showModal();
+}
 function download(name,mime,content){if(globalThis.AndroidBridge?.exportFile){AndroidBridge.exportFile(name,mime,content);return}let a=el('a');let u=URL.createObjectURL(new Blob([content],{type:mime}));a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)}function csvCell(v){let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'}function loadBackup(text){try{let incoming=validate(JSON.parse(text));if(!confirm('Mevcut kategoriler ve kayıtlar bu yedekle değiştirilsin mi?'))return;d=incoming;save();render()}catch(e){alert('Yedek açılamadı: '+e.message)}}window.loadBackup=loadBackup;
 function tick(){if(focusAdvance(Date.now(),!document.hidden)){render();return}syncFocusAwake();if(page==='focus')tickFocus();if(settleActive()){render();return}setText($('activeName'),d.active?cat(d.active.cat).name:'Aktivite seç');setText($('clock'),clock(d.active?Date.now()-d.active.start:0));if($('stop').disabled===!!d.active)$('stop').disabled=!d.active;if(page==='today')tickToday();if($('logDialog').open&&!$('logEnd').value)updateLogDuration()}
-$('stop').onclick=()=>choose(null);$('search').oninput=renderToday;$('addCat').onclick=$('addCat2').onclick=()=>openCat();$('addLog').onclick=()=>openLog();$('catCancel').onclick=()=>$('catDialog').close();$('logCancel').onclick=()=>$('logDialog').close();$('catForm').onsubmit=e=>{e.preventDefault();let name=$('catName').value.trim();if(!name)return;let c={id:editCat||uid(),name,desc:$('catDesc').value.trim(),color:$('catColor').value,goal:Number($('catGoal').value)||0,goalType:$('catGoalType').value};if(editCat)d.cats=d.cats.map(t=>t.id===editCat?c:t);else d.cats.push(c);save();$('catDialog').close();render()};$('logForm').onsubmit=e=>{e.preventDefault();let start=+new Date($('logStart').value),end=$('logEnd').value?+new Date($('logEnd').value):null;try{editEntry(editLog,$('logCat').value,start,end,$('logNote').value.trim());save();$('logDialog').close();render()}catch(err){$('logError').textContent=err.message}};$('logDelete').onclick=()=>{if(confirm('Bu kayıt silinsin mi?')){if(editLog==='active'){if(!d.active){$('logError').textContent='Aktif kayıt sona erdi. Takvimden yeniden aç.';return}if(focusOwn())d.focus.link=null;d.active=null}else d.logs=d.logs.filter(l=>l.id!==editLog);save();$('logDialog').close();render()}};
+$('stop').onclick=()=>choose(null);$('search').oninput=renderToday;$('addCat').onclick=$('addCat2').onclick=()=>openCat();$('addLog').onclick=()=>openLog();$('catCancel').onclick=()=>$('catDialog').close();$('logCancel').onclick=()=>$('logDialog').close();$('catForm').onsubmit=e=>{e.preventDefault();let name=$('catName').value.trim();if(!name)return;let c={id:editCat||uid(),name,desc:$('catDesc').value.trim(),color:$('catColor').value,goal:Number($('catGoal').value)||0,goalType:$('catGoalType').value};if(editCat)d.cats=d.cats.map(t=>t.id===editCat?c:t);else d.cats.push(c);save();$('catDialog').close();render()};$('logForm').onsubmit=e=>{
+  e.preventDefault();pullNative(true);updateLogEditor();
+  if(loggedRecordChanged())return;
+  const start=getLogTime('logStart'),end=getLogTime('logEnd'),beforeLogs=d.logs,beforeActive=d.active;
+  try{
+    editEntry(editLog,$('logCat').value,start,end,$('logNote').value.trim());
+    if(!save()){d.logs=beforeLogs;d.active=beforeActive;showLogError('Kayıt saklanamadı. Yeniden dene.');return;}
+    $('logDialog').close();render();
+  }catch(err){showLogError(err.message)}
+};$('logDelete').onclick=()=>{if(confirm('Bu kayıt silinsin mi?')){pullNative(true);if(loggedRecordChanged()){showLogError('Kayıt değişti. Takvimden yeniden aç.');return;}if(editLog==='active'){if(!d.active){showLogError('Aktif kayıt sona erdi. Takvimden yeniden aç.');return}if(focusOwn())d.focus.link=null;d.active=null}else d.logs=d.logs.filter(l=>l.id!==editLog);save();$('logDialog').close();render()}};
 document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>nav(b.dataset.page));document.querySelectorAll('[data-cal]').forEach(b=>b.onclick=()=>{calDays=+b.dataset.cal;document.querySelectorAll('[data-cal]').forEach(x=>x.classList.toggle('sel',x===b));renderCalendar()});document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{period=b.dataset.p;renderReport()});document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{graph=b.dataset.g;renderReport()});$('calDate').onchange=()=>{calDate=fromDate($('calDate').value);renderCalendar()};$('histDate').onchange=()=>{histDate=fromDate($('histDate').value);histAll=false;renderHistory()};$('histAll').onclick=()=>{histAll=!histAll;renderHistory()};$('reportDate').onchange=()=>{repDate=fromDate($('reportDate').value);renderReport()};$('rangeStart').value=$('rangeEnd').value=dateStr(Date.now());$('rangeStart').onchange=$('rangeEnd').onchange=$('filter').onchange=renderReport;
 function move(n){if(page==='calendar'){calDate=shift(calDate,n*calDays);renderCalendar()}else if(page==='history'){histAll=false;histDate=shift(histDate,n);renderHistory()}else if(page==='report'){if(period==='range'){let a=fromDate($('rangeStart').value),b=fromDate($('rangeEnd').value);let step=Math.round((b-a)/(24*HOUR))+1;$('rangeStart').value=dateStr(shift(a,n*step));$('rangeEnd').value=dateStr(shift(b,n*step))}else if(period==='month'){let t=new Date(repDate);repDate=fromDate(dateStr(+new Date(t.getFullYear(),t.getMonth()+n,1)))}else repDate=shift(repDate,n*(period==='week'||period==='7'?7:period==='30'?30:1));renderReport()}}$('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);
 $('syncNow').onclick=()=>{globalThis.AndroidBridge?.requestTrackingSync?.();$('syncStatus').textContent='Eşitleme isteği gönderildi. Bağlantı kurulunca işlenecek.'};$('exportConflicts').onclick=()=>download('weartracker-cakismalar.json','application/json',JSON.stringify(d.conflicts||[],null,2));$('exportJson').onclick=()=>download('weartracker-'+dateStr(Date.now())+'.json','application/json',JSON.stringify(d,null,2));$('exportCsv').onclick=()=>download('weartracker-'+dateStr(Date.now())+'.csv','text/csv','\ufeff'+[['Kategori','Başlangıç','Bitiş','Süre (saniye)','Not'],...all().map(l=>[cat(l.cat).name,new Date(l.start).toISOString(),new Date(l.end).toISOString(),Math.floor((l.end-l.start)/1000),l.note])].map(r=>r.map(csvCell).join(',')).join('\r\n'));$('importJson').onclick=()=>{if(globalThis.AndroidBridge?.importFile)AndroidBridge.importFile();else $('importFile').click()};$('importFile').onchange=async()=>{let f=$('importFile').files[0];if(f)loadBackup(await f.text());$('importFile').value=''};$('clear').onclick=()=>{if(confirm('Tüm zaman kayıtları ve aktif süre silinsin mi? Kategoriler kalacak.')){d.logs=[];d.active=null;focusReady('work');d.focus.cycle=0;d.focus.completed=0;save();render()}};
@@ -350,12 +423,52 @@ $('zoomOut').onclick=()=>setZoom(zooms[Math.max(0,zooms.indexOf(d.prefs.zoom)-1)
 $('zoomIn').onclick=()=>setZoom(zooms[Math.min(zooms.length-1,zooms.indexOf(d.prefs.zoom)+1)]);
 $('zoomFit').onclick=()=>setZoom(32);
 document.querySelectorAll('[data-avg]').forEach(b=>b.onclick=()=>{average=b.dataset.avg;renderReport()});
-function updateLogDuration(){let a=+new Date($('logStart').value),open=!$('logEnd').value,b=open?Date.now():+new Date($('logEnd').value);$('endNow').hidden=!open;$('endClear').hidden=open;$('runningHint').hidden=!open;$('futureHint').hidden=open||!(Number.isFinite(a)&&Number.isFinite(b)&&b>a&&b>Date.now());$('logDuration').textContent=Number.isFinite(a)&&Number.isFinite(b)&&b>=a?(open?'▶ ':'')+clock(b-a):'—'}
-$('endNow').onclick=()=>{$('logEnd').value=dateTime(Date.now());updateLogDuration()};
-$('endClear').onclick=()=>{$('logEnd').value='';updateLogDuration()};
-for(let id of ['logStart','logEnd']){$(id).addEventListener('input',updateLogDuration);$(id).addEventListener('change',updateLogDuration)}
-document.querySelectorAll('[data-time]').forEach(row=>{let id=row.dataset.time;for(let [label,delta] of [['Son','last'],['Şimdi','now'],['−30',-30],['−15',-15],['+15',15],['+30',30]])row.append(button(label,()=>{let t=+new Date($(id).value);if(delta==='last'){let ref=id==='logStart'?+new Date($('logStart').value):Date.now();if(!Number.isFinite(ref))ref=Date.now();let ends=d.logs.filter(l=>l.id!==editLog&&l.end<=ref).map(l=>l.end);if(!ends.length){$('logError').textContent='Önceki kayıt bulunamadı.';return}t=Math.max(...ends)}else if(delta==='now')t=Date.now();else t=(Number.isFinite(t)?t:Date.now())+delta*MIN;$(id).value=dateTime(t);$('logError').textContent='';updateLogDuration()}))});
-
+function updateLogDuration(){
+  const a=getLogTime('logStart'),end=getLogTime('logEnd'),open=end===null,b=open?Date.now():end;
+  $('endNow').hidden=!open;$('endClear').hidden=open;$('runningHint').hidden=!open;
+  $('futureHint').hidden=open||!(Number.isFinite(a)&&Number.isFinite(b)&&b>a&&b>Date.now());
+  setText($('logDuration'),Number.isFinite(a)&&Number.isFinite(b)&&b>=a?(open?'▶ ':'')+clock(b-a):'—');
+}
+function showLogError(message){setText($('logError'),message);$('logError').hidden=!message}
+let logFit=null;
+function updateLogEditor(){
+  updateLogDuration();
+  const now=Date.now(),start=getLogTime('logStart'),end=getLogTime('logEnd'),occupied=occupiedForEntry(editLog,now);
+  const stale=loggedRecordChanged();
+  const problem=stale?'Kayıt değişti. Takvimden yeniden aç.':entryTimeProblem(editLog,start,end,now,occupied);
+  showLogError(problem);logFit=null;
+  if(problem&&!stale&&Number.isFinite(start)){
+    if(end===null&&(editLog==='active'?!!d.active:!d.active)){
+      const previous=previousLogEnd(occupied,now,true);
+      if(previous!==null&&!entryCollision(occupied,previous,now,true))logFit={start:previous,end:null};
+    }else if(Number.isFinite(end)){
+      const duration=Math.max(MIN,end-start);
+      logFit=latestLogGap(occupied,start,end,duration)||latestLogGap(occupied,startDay(end),end,duration);
+    }
+  }
+  $('logFit').hidden=!logFit;
+  if(logFit) setText($('logFit'),logFit.end===null?'Başlangıcı düzelt · '+timeStr(logFit.start):'Boş aralığa al · '+timeStr(logFit.start)+' – '+timeStr(logFit.end));
+}
+$('logFit').onclick=()=>{updateLogEditor();if(!logFit)return;setLogTime('logStart',logFit.start);setLogTime('logEnd',logFit.end);updateLogEditor()};
+$('endNow').onclick=()=>{setLogTime('logEnd',Date.now());updateLogEditor()};
+$('endClear').onclick=()=>{setLogTime('logEnd',null);updateLogEditor()};
+for(const id of ['logStart','logEnd']){
+  const changed=()=>{if(logTimes[id]?.display!==$(id).value)delete logTimes[id];updateLogEditor()};
+  $(id).addEventListener('input',changed);$(id).addEventListener('change',changed);
+}
+document.querySelectorAll('[data-time]').forEach(row=>{
+  const id=row.dataset.time;
+  for(const [label,delta] of [['Son','last'],['Şimdi','now'],['−30',-30],['−15',-15],['+15',15],['+30',30]])row.append(button(label,()=>{
+    const now=Date.now(),end=getLogTime('logEnd');let t=getLogTime(id);
+    if(delta==='last'){
+      const reference=Number.isFinite(end)?end:now;
+      t=previousLogEnd(occupiedForEntry(editLog,now),reference,id==='logEnd'||end===null);
+      if(t===null){showLogError('Bu bitişten önce uygun kayıt yok.');return;}
+    }else if(delta==='now')t=now;
+    else t=(Number.isFinite(t)?t:now)+delta*MIN;
+    setLogTime(id,t);updateLogEditor();
+  }));
+});
 const focusFields={focusTrack:'track',focusWork:'work',focusBreak:'rest',focusLong:'long',focusEvery:'every',focusLongOn:'longOn',focusAuto:'auto',focusSound:'sound',focusAwake:'awake',focusCat:'workCat',focusRestCat:'restCat'};
 let awakeApplied=null,focusRunningApplied=null;
 function syncFocusAwake(){let awake=d.focus.settings.awake&&d.focus.status==='running';if(awake!==awakeApplied){awakeApplied=awake;if(globalThis.AndroidBridge?.focusAwake)AndroidBridge.focusAwake(awake)}}

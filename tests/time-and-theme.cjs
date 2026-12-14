@@ -41,6 +41,27 @@ assert.throws(()=>run("editEntry('active','c1',n-180000,null,'',n)"),/çakışı
 assert.equal(run("d.active.cat"),'c2');
 console.log('Active record edits, open ends, notes, completion and collision tests passed.');
 
+run("d=defaults();d.logs=[{id:'old',cat:'c0',start:n-360000,end:n-300000},{id:'recent',cat:'c1',start:n-120000,end:n-55001}]");
+assert.equal(run("previousLogEnd(occupiedForEntry(null,n),n,false)"),run("n-55001"));
+assert.equal(run("entryTimeProblem(null,n-55001,n,n)"),'');
+assert.match(run("entryTimeProblem(null,n-55002,n,n)"),/çakışıyor/);
+run("var mockLogFields={logStart:{value:''},logEnd:{value:''}};var oldGetter=document.getElementById;document.getElementById=id=>mockLogFields[id]||oldGetter(id);setLogTime('logStart',n-55001);setLogTime('logEnd',n)");
+assert.equal(run("getLogTime('logStart')"),run("n-55001"));
+assert.equal(run("getLogTime('logEnd')"),run("n"));
+assert.equal(run("entryTimeProblem(null,getLogTime('logStart'),getLogTime('logEnd'),n)"),'');
+run("document.getElementById=oldGetter;d.active={cat:'c6',start:n-30000}");
+assert.equal(run("latestLogGap(occupiedForEntry(null,n),n-120000,n,300000).start"),run("n-55001"));
+assert.equal(run("latestLogGap(occupiedForEntry(null,n),n-120000,n,300000).end"),run("n-30000"));
+assert.equal(run("latestLogGap(occupiedForEntry(null,n),n-30000,n,300000)"),null);
+assert.equal(run("previousLogEnd(occupiedForEntry('recent',n),n,false)"),run("n-300000"));
+assert.equal(run("previousLogEnd(occupiedForEntry(null,n),n-55001,false)"),null);
+run("editLog='active';originalLog={...d.active}");
+assert.equal(run("loggedRecordChanged()"),false);
+run("d.active={cat:'c1',start:n-20000}");
+assert.equal(run("loggedRecordChanged()"),true);
+run("editLog=null;originalLog=null");
+console.log('Last-record shortcut, exact timestamp preservation and conflict-free gap selection passed.');
+
 run("d=defaults();d.logs=[{id:'a',cat:'c0',start:n-120000,end:n-60000},{id:'b',cat:'c1',start:n-60000,end:n+60000}];d.active=null");
 assert.equal(run("sum(totals(n-180000,n+120000,n))"),120000);
 assert.equal(run("totals(n-180000,n+120000,n).find(c=>c.id==='c1').ms"),60000);
