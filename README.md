@@ -1,16 +1,36 @@
-# WearTracker 1.0
-ATracker tarzı, Türkçe, çevrimdışı kişisel zaman takibi. 15 pastel kategori; gün/hafta takvimi, geçmiş ekleme/düzenleme/silme, pasta ve yığılmış sütun grafikleri, hedefler, CSV dışa aktarma, JSON yedekleme. Aktif süre başlangıç zamanından hesaplanır; arka planda sürekli çalışan servis gerekmez. Bir anda yalnızca bir aktivite; manuel çakışmalar engellenir. Gece yarısı aşan kayıtların rapor payları günlere ayrılır.
+# WearTracker
 
-## APK (GitHub Actions)
-1. GitHub'da yeni, tercihen özel depo oluştur. ZIP'i aç, içindeki tüm dosyaları (gizli `.github` dahil) deponun köküne yükle; Android kaynaklarını değil sadece ZIP'i yüklemek yeterli değildir. Alternatif: bilgisayarda klasörü `git init`, `git add .`, `git commit -m "WearTracker 1.0"` ve GitHub'ın verdiği `git remote add origin ...`, `git push -u origin main` komutlarıyla gönder (`git branch -M main` gerekebilir).
-2. Actions → Android APK → Run workflow. Başarılı çalışmanın altındaki Artifacts → WearTracker-APK dosyasını indir, ZIP'i aç, `app-debug.apk` dosyasını Android telefonda kur. APK debug imzalıdır; güvenilen kendi deponun çıktısını kur.
-3. Bilgisayar alternatifi: Android Studio'da bu klasörü aç, JDK 17, SDK 35 ve Gradle 8.9 ile `gradle :app:assembleDebug` çalıştır. Gradle wrapper ekli değil; Android Studio'da yerel Gradle kullan veya `gradle wrapper --gradle-version 8.9` oluştur.
+Türkçe, çevrimdışı zaman takibi. **Telefon 1.8** ve **Wear OS 3.5** ayrı APK'lardır. İki cihazda da kayıt başlatabilir, geçmişe giriş ekleyebilir ve kayıtları düzenleyebilirsin.
 
-## Web önizleme
-`app/src/main/assets/index.html` bağımsız çalışır. Chrome'da yerel dosya açmak yerine statik HTTP sunucusu kullanılması daha güvenilirdir. Örn. `python -m http.server 8000 --directory app/src/main/assets`. Aynı ağdaki telefondan bilgisayarın IP adresiyle `http://IP:8000` açılabilir. Web sürümü tek cihaz/tarayıcıda localStorage kullanır.
+## Günlük kullanım
 
-## Saat
-Aynı APK bir Android WebView sunan Wear OS cihazında kompakt arayüz seçer; tarayıcıda `?watch=1` ekleyerek tasarım önizlenebilir. Saat üzerinde WebView bulunması ve çalışması gerekir; yerel Wear OS uygulaması veya Tiles/complication değildir. ADB ile `adb install app-debug.apk` denenebilir. Dosya seçici Wear OS'ta bulunmayabilir.
+- **Başlatmak için** bir kategoriye dokun. Başka bir kategori seçtiğinde önceki süre kaydedilir.
+- **Durdurmak için** telefonda Durdur'a, saatte aktif kaydı açıp Bitir'e dokun. Telefonda kısa girişleri kaldırma ayarı açıksa bir dakikadan kısa otomatik kayıtlar atlanır.
+- **Silmek için** Takvim'de kayda dokun, Sil'i seç ve onayla. Aktif kaydı silmek sayacı durdurur ve geçen süreyi geçmişe eklemez. Kategori korunur. Birden fazla güne taşan kaydın tamamı silinir.
+- **Kısa bir kaydı açmak için** telefonda Devam ediyor kartına veya Geçmiş'teki satıra dokun. Saatte Takvim menüsünden Aktif kayıt'ı seçebilirsin.
+- **Eksik bir süreyi eklemek için** takvimde boş bir saate dokun. Uygulama 15 dakikalık bir aralık önerir ve öneriyi komşu kayıtların sınırında keser. Kaydetmeden önce saatleri değiştirebilirsin.
+- **Planlı kayıtlar** takvimde görünür. Raporlara yalnızca geçen süre eklenir. Gün sınırını aşan süreler ilgili günlere bölünür.
 
-## Sınırlar
-Telefon-saat otomatik senkronizasyonu, biyometrik veri, bildirim ve Tiles yok. ATracker CSV içe aktarma şeması bilinmediği için yalnızca kendi JSON yedeği içe alınır. Veriler cihazda tutulur; uygulama silinmeden önce JSON yedeği alın. Gelecek süreler kapsamaya dahil edilmez. Takvim yerel saat diliminde 24 saat ölçeği kullanır (DST günlerinde görünüm oransal). Android SDK/Gradle bu ortamda yok; Android APK ve fiziksel saat test edilmedi.
+Telefonun Odak sayacı varsayılan olarak bağımsız çalışır. Odak ayarlarından otomatik kaydı açabilirsin. Bağlı bir aktif kaydı silersen telefonda odak sayacı bağımsız devam eder, saatte bağlı seans duraklar.
+
+## Eşitleme ve yedek
+
+Telefonu ve saati eşleştir, aynı anahtarla imzalanmış iki uygulamayı da bir kez aç. Kayıtlar Wear OS Data Layer üzerinden eşitlenir. Bağlantı kesildiğinde saat bekleyen değişiklikleri saklar. Durumu telefonun Ayarlar ekranından veya saatin Ayarlar → Veri bölümünden izleyebilirsin. Çakışan özgün kayıtlar telefonda Ayarlar → Çakışma arşivi altında görünür.
+
+Uygulamayı kaldırmadan önce JSON yedeği al. İçe aktarma telefonun mevcut kategorilerini ve zaman kayıtlarını değiştirir. CSV dışa aktarma raporlama içindir.
+
+## Derleme ve kontrol
+
+GitHub Actions → Android APK iş akışı, main ve master dallarına gönderimlerde veya elle çalıştırıldığında iki çıktı üretir. Telefon için `WearTracker-APK`, saat için `WearTracker-Watch-APK` kullanılır. İş akışı deponun kalıcı imzalama ayarını gerektirir. Farklı bir anahtarla imzalanan yerel APK kurulu sürümün üzerine yüklenemez.
+
+Yerel derleme için JDK 17, Gradle 8.9 ve Android SDK 35 gerekir. Projede Gradle wrapper bulunmuyor.
+
+```sh
+node tests/time-and-theme.cjs
+gradle :wear:testDebugUnitTest :app:assembleDebug :wear:assembleDebug
+gradle :app:lintDebug :wear:lintDebug
+```
+
+Telefonun web arayüzünü önizlemek için `python -m http.server 8000 --directory app/src/main/assets` komutunu çalıştır. Tarayıcı sürümü verileri localStorage içinde tutar. Saat eşitlemesi Android uygulamasında çalışır.
+
+İsteğe bağlı dokunma testleri için Playwright ve Chromium kurulu bir ortamda `node tests/calendar-ui.cjs` çalıştır. Yerel Chromium yolu `CHROMIUM_PATH` ile belirtilebilir.

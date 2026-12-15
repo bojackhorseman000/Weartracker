@@ -39,7 +39,7 @@ public class WatchActivity extends Activity {
     LinearLayout body; ScrollView scroll; TextView live,subtitle,adjustValue; Ring ring; String export;
     TextView syncStatusView, lastSyncView;
     TextView entryStartView, entryEndView, entryDurationView, entryProblemView, entryFitView;
-    TextView entryFinishView, entryClearView;
+    TextView entryFinishView, entryClearView, entryDeleteView;
     EntryTimes.Gap entryFit;
     boolean entryStale, entryStartedFromTimer;
     int statsDays=1,adjustDraft=1,adjustMin=1,adjustMax=180;
@@ -207,6 +207,7 @@ public class WatchActivity extends Activity {
                 }).setNegativeButton("İptal",null).show();
     }
     void openVibrationPermission(){
+        if(Build.VERSION.SDK_INT<31)return;
         try{
             startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.fromParts("package",getPackageName(),null)));
         }catch(android.content.ActivityNotFoundException|SecurityException e){
@@ -229,7 +230,7 @@ public class WatchActivity extends Activity {
         if(page.equals("calendar")&&scroll!=null&&!calendarJump)calendarScrollY=scroll.getScrollY();
         page=target;calendarGrid=null;calendarHeader=null;live=null;subtitle=null;ring=null;adjustValue=null;adjustPreview=null;adjustError=null;
         syncStatusView=null;lastSyncView=null;rotaryRemainder=0;rotaryStreak=0;lastRotary=0;
-        entryStartView=entryEndView=entryDurationView=entryProblemView=entryFitView=entryFinishView=entryClearView=null;
+        entryStartView=entryEndView=entryDurationView=entryProblemView=entryFitView=entryFinishView=entryClearView=entryDeleteView=null;
         ScrollView sc=new ScrollView(this);scroll=sc;sc.setFillViewport(true);sc.setVerticalScrollBarEnabled(false);sc.setBackgroundColor(Color.BLACK);body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setGravity(Gravity.CENTER_HORIZONTAL);int width=getResources().getConfiguration().screenWidthDp;int pad=Math.max(16,Math.round(width*.12f));sc.addView(body,new ScrollView.LayoutParams(-1,-2));LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(Color.BLACK);
         LinearLayout fixed=new LinearLayout(this);fixed.setGravity(Gravity.CENTER_VERTICAL);fixed.setPadding(dp(Math.max(14,Math.round(width*.10f))),dp(18),dp(Math.max(14,Math.round(width*.10f))),0);root.addView(fixed,new LinearLayout.LayoutParams(-1,-2));
         body.setPadding(dp(target.equals("calendar")?Math.max(12,Math.round(width*.09f)):pad),dp(3),dp(target.equals("calendar")?Math.max(12,Math.round(width*.09f)):pad),dp(32));root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);
@@ -408,7 +409,7 @@ public class WatchActivity extends Activity {
     void calendarMenu(){
         String[] options={active>=0?"Aktif kayıt · "+name(active):"Aktivite başlat","Yeni kayıt","Bugüne dön","Yakınlaştır","Uzaklaştır","24 saat görünümü","Geçmiş / liste","Odak","Rapor","Eşitle","Ayarlar"};
         new AlertDialog.Builder(this).setItems(options,(d,i)->{switch(i){
-            case 0:show("home");break;
+            case 0:if(active>=0)editActiveTask();else show("home");break;
             case 1:newEntry();break;
             case 2:historyOffset=0;calendarJump=true;show("calendar");break;
             case 3:zoomCalendar(1);break;
@@ -459,11 +460,11 @@ public class WatchActivity extends Activity {
         }
         void drawBlock(Canvas c,long a,long b,int col,long start,long end,int ci,boolean running,boolean future){
             if(ci<0||overlap(start,end,a,b)<=0)return;float x=left(col)+dp(1),right=left(col+1)-dp(1),y=gridY(start,a,b),bottom=gridY(end,a,b);
-            if(bottom-y<1)bottom=y+1;int tint=color(ci);p.setStyle(Paint.Style.FILL);p.setColor((future?0x14000000:0x2b000000)|(tint&0xffffff));c.drawRoundRect(x,y,right,bottom,dp(3),dp(3),p);
+            if(bottom-y<dp(2))bottom=Math.min(gridY(b,a,b),y+dp(2));int tint=color(ci);p.setStyle(Paint.Style.FILL);p.setColor((future?0x14000000:0x2b000000)|(tint&0xffffff));c.drawRoundRect(x,y,right,bottom,dp(3),dp(3),p);
             p.setColor(tint);c.drawRoundRect(x,y,Math.min(right,x+dp(days==1?2:1)),bottom,dp(1),dp(1),p);
             if(running){p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1));c.drawRoundRect(x,y,right,bottom,dp(3),dp(3),p);p.setStyle(Paint.Style.FILL);}
             if(days==1&&bottom-y>=dp(12)){
-                c.save();c.clipRect(x+dp(5),y,right-dp(2),bottom);p.setColor(tint);p.setTextAlign(Paint.Align.LEFT);p.setTextSize(dp(10));String label=name(ci)+(future?" · planlı":"");int n=p.breakText(label,true,Math.max(0,right-x-dp(8)),null);if(n>0)c.drawText(label.substring(0,n),x+dp(6),y+dp(11),p);
+                c.save();c.clipRect(x+dp(5),y,right-dp(2),bottom);p.setColor(tint);p.setTextAlign(Paint.Align.LEFT);p.setTextSize(dp(10));String label=name(ci)+(running?" · aktif":future?" · planlı":"");int n=p.breakText(label,true,Math.max(0,right-x-dp(8)),null);if(n>0)c.drawText(label.substring(0,n),x+dp(6),y+dp(11),p);
                 if(bottom-y>=dp(25)){p.setColor(MUTED);p.setTextSize(dp(9));c.drawText(clockAt(Math.max(a,start))+"–"+clockAt(Math.min(b,end)),x+dp(6),y+dp(22),p);}c.restore();
             }
         }
@@ -477,11 +478,17 @@ public class WatchActivity extends Activity {
         }
         @Override public boolean performClick(){super.performClick();return true;}
         void tap(float x,float y){
-            if(x<gutter)return;int col=Math.max(0,Math.min(days-1,(int)((x-gutter)/colWidth())));long a=shiftDay(first,col),b=shiftDay(a,1);
+            if(x<gutter||x>=getWidth())return;int col=Math.max(0,Math.min(days-1,(int)((x-gutter)/colWidth())));long a=shiftDay(first,col),b=shiftDay(a,1);
             
             if(y<dp(headerDp)||y>dp(headerDp+24*hourDp))return;long now=System.currentTimeMillis();long at=a+(long)((y-dp(headerDp))/(float)dp(24*hourDp)*(b-a));at=Math.min(b-1,Math.max(a,at));
-            for(int i=0;i<logs.length();i++){JSONObject l=logs.optJSONObject(i);if(l!=null&&l.optLong("start")<=at&&at<l.optLong("end")){editExisting(l.optString("id"));return;}}
-            if(active>=0&&at>=started&&at<Math.min(now,activeBoundary())){editActiveTask();return;}
+            long tolerance=Math.min(15*MIN,Math.round((double)dp(15)*(b-a)/dp(24*hourDp)));
+            long activeEnd=active>=0?Math.min(now,activeBoundary()):0;
+            String hit=EntryTimes.calendarHit(logs,started,activeEnd,a,b,at,tolerance);
+            if(hit!=null){
+                performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                if("@active".equals(hit))editActiveTask();else editExisting(hit);
+                return;
+            }
             long gapStart=a,gapEnd=b;for(int i=0;i<logs.length();i++){JSONObject l=logs.optJSONObject(i);if(l==null)continue;long s=l.optLong("start"),e=l.optLong("end");if(e<=at)gapStart=Math.max(gapStart,e);if(s>at)gapEnd=Math.min(gapEnd,s);}
             if(active>=0){if(at<started)gapEnd=Math.min(gapEnd,started);else if(at>=now)gapStart=Math.max(gapStart,now);}
             entryOpen=false;entryReturn="calendar";entryId=null;entryCat=catIds[recent().get(0)];entryNote="";entryStart=Math.max(gapStart,a+((at-a)/(15*MIN))*15*MIN);entryEnd=Math.min(gapEnd,entryStart+15*MIN);if(entryEnd<=entryStart){toast("Bu aralıkta boş zaman yok");return;}entryAnchor=midnight(entryStart);show("entry");
@@ -515,9 +522,9 @@ public class WatchActivity extends Activity {
         long now=System.currentTimeMillis();
         advance(now,false);
         entryOpen=false;entryStale=false;entryReturn=page.equals("calendar")?"calendar":page.equals("home")?"home":"history";
-        long a=historyStart(),b=shiftDay(a,1);
+        long a=page.equals("home")?midnight(now):historyStart(),b=shiftDay(a,1);
         entryId=null;entryCat=catIds[recent().get(0)];entryNote="";
-        entryEnd=historyOffset==0?now:Math.min(b,a+12*60*MIN);
+        entryEnd=a==midnight(now)?now:Math.min(b,a+12*60*MIN);
         entryStart=Math.max(a,entryEnd-15*MIN);
         EntryTimes.Gap gap=EntryTimes.latestGap(entryOccupied(now),a,entryEnd,15*MIN);
         if(gap!=null){entryStart=gap.start();entryEnd=gap.end();}
@@ -527,7 +534,8 @@ public class WatchActivity extends Activity {
     void editExisting(String id){entryOpen=false;entryReturn=page.equals("calendar")?"calendar":"history";JSONObject l=findEntry(id);if(l==null){toast("Kayıt bulunamadı");show("history");return;}entryId=id;entryOriginal=l.toString();entryCat=l.optString("cat");entryStart=l.optLong("start");entryEnd=l.optLong("end");entryAnchor=midnight(entryStart);entryNote=l.optString("note","");show("entry");}
     void editActiveTask(){if(prepareActiveEntry())show("entry");}
     boolean prepareActiveEntry(){
-        long now=System.currentTimeMillis();if(advance(now,false)||active<0){show("home");return false;}
+        long now=System.currentTimeMillis();
+        if(advance(now,false)||active<0){toast("Aktif kayıt sona erdi.");show(page);return false;}
         entryReturn=page.equals("calendar")?"calendar":page.equals("history")?"history":"home";
         entryStale=false;entryStartedFromTimer=false;entryId="@active";entryExpectedCat=catIds[active];entryExpectedStart=started;entryExpectedNote=activeNote;
         entryCat=entryExpectedCat;entryStart=started;entryEnd=0;entryOpen=true;entryNote=activeNote;entryAnchor=midnight(entryStart);
@@ -570,7 +578,14 @@ public class WatchActivity extends Activity {
         long now=System.currentTimeMillis();
         entryStartView.setText("Başlangıç\n"+stamp(entryStart,"d MMM HH:mm:ss"));
         entryEndView.setText(entryOpen?"+ Bitiş ekle":"Bitiş\n"+stamp(entryEnd,"d MMM HH:mm:ss"));
-        if(entryFinishView!=null)entryFinishView.setVisibility(entryOpen?View.VISIBLE:View.GONE);
+        if(entryFinishView!=null){
+            entryFinishView.setText(entryOpen?"Bitir":"Kaydet");
+            entryFinishView.setContentDescription(entryOpen?"Şimdi bitir":"Kaydet");
+        }
+        if(entryDeleteView!=null){
+            boolean enabled=!entryChanged();
+            entryDeleteView.setEnabled(enabled);entryDeleteView.setAlpha(enabled?1f:0.45f);
+        }
         if(entryClearView!=null)entryClearView.setVisibility(entryOpen?View.GONE:View.VISIBLE);
         updateEntryDuration(now);
         java.util.List<EntryTimes.Interval> occupied=entryOccupied(now);
@@ -621,22 +636,68 @@ public class WatchActivity extends Activity {
             if(!save()){load();return;}finishEntrySave();
         }catch(JSONException ex){load();toast("Kayıt oluşturulamadı.");}
     }
-    void deleteActiveTask(){
-        new AlertDialog.Builder(this).setMessage("Aktif görev girişi tamamen silinsin mi? Süre kaydedilmez.").setNegativeButton("İptal",null).setPositiveButton("Sil",(d,w)->{
-            if(!activeEntryMatches()){toast("Aktif kayıt değişti.");show(entryReturn);return;}
-            if(focusState==1){remaining=Math.max(0,deadline-System.currentTimeMillis());focusState=2;deadline=0;}
-            active=-1;started=0;activeNote="";if(!save()){load();return;}requestQuickSync();show(entryReturn);
-        }).show();
+    void confirmEntryDelete(){
+        if(entryId==null||entryChanged()){toast("Kayıt değişti. Yeniden aç.");updateEntry();return;}
+        boolean running=isActiveEntry();
+        JSONObject record=running?null:findEntry(entryId);
+        String category=running?entryExpectedCat:record.optString("cat");
+        long start=running?entryExpectedStart:record.optLong("start");
+        String detail=name(catIndex(category))+" · "+stamp(start,"d MMM HH:mm");
+        if(running)detail+="\nSüre kaydedilmeyecek."+(focusState==1?" Odak duraklatılacak.":"");
+        else detail+=" – "+stamp(record.optLong("end"),"d MMM HH:mm");
+        new AlertDialog.Builder(this).setTitle(running?"Aktif kayıt silinsin mi?":"Kayıt silinsin mi?")
+                .setMessage(detail).setNegativeButton("Vazgeç",null)
+                .setPositiveButton("Sil",(dialog,which)->deleteEntry()).show();
+    }
+    void deleteEntry(){
+        long now=System.currentTimeMillis();
+        advance(now,false);
+        if(!page.equals("entry")||entryId==null||entryChanged()){
+            toast("Kayıt değişti. Yeniden aç.");updateEntry();return;
+        }
+        if(isActiveEntry()){
+            if(focusState==1){remaining=Math.max(0,deadline-now);focusState=2;deadline=0;}
+            active=-1;started=0;activeNote="";
+        }else{
+            JSONArray next=new JSONArray();
+            for(int i=0;i<logs.length();i++){
+                JSONObject log=logs.optJSONObject(i);
+                if(log!=null&&!entryId.equals(log.optString("id")))next.put(log);
+            }
+            logs=next;
+        }
+        if(!save()){load();updateEntry();return;}
+        requestQuickSync();show(entryReturn);toast("Kayıt silindi");
+    }
+    TextView deleteAction(){
+        entryDeleteView=action(isActiveEntry()?"Sil":"Kaydı sil",0xffffaaa8,true,this::confirmEntryDelete);
+        entryDeleteView.setContentDescription("Görev girişini sil");
+        entryDeleteView.setBackground(ripple(0xff301b20,0,24));
+        return entryDeleteView;
+    }
+    void entryActions(){
+        LinearLayout row=new LinearLayout(this);
+        row.setGravity(Gravity.CENTER);
+        entryFinishView=action("Bitir",ACCENT,true,()->{
+            if(entryOpen)taskQuick(false,Integer.MAX_VALUE);
+            saveCurrentEntry();
+        });
+        LinearLayout.LayoutParams left=new LinearLayout.LayoutParams(0,-2,1.15f);
+        left.rightMargin=dp(5);
+        row.addView(entryFinishView,left);
+        row.addView(deleteAction(),new LinearLayout.LayoutParams(0,-2,1));
+        add(row,-2,5);
     }
     void showEntry(){
         boolean activeDraft=isActiveEntry();
         
         button(name(catIndex(entryCat)),color(catIndex(entryCat)),true,()->new AlertDialog.Builder(this).setTitle("Görev").setSingleChoiceItems(NAMES,catIndex(entryCat),(d,i)->{entryCat=catIds[i];d.dismiss();show("entry");}).setNegativeButton("İptal",null).show());
+        if(activeDraft)entryActions();
+        else if(entryId!=null)add(deleteAction(),-2,5);
         entryStartView=action("",ACCENT,false,()->editClock(true));add(entryStartView,-2,5);taskShortcuts(true);
         entryEndView=action("",ACCENT,false,()->editClock(false));add(entryEndView,-2,5);
         if(activeDraft){
             entryClearView=action("Bitişi temizle",ACCENT,false,()->{entryOpen=true;entryEnd=0;updateEntry();});add(entryClearView,-2,5);
-            entryFinishView=action("Şimdi bitir",ACCENT,false,()->{taskQuick(false,Integer.MAX_VALUE);saveCurrentEntry();});add(entryFinishView,-2,5);
         }
         entryDurationView=text("",12,MUTED);add(entryDurationView,-2,6);
         entryProblemView=text("",12,0xffffaaa8);add(entryProblemView,-2,6);
@@ -645,10 +706,8 @@ public class WatchActivity extends Activity {
         button(entryNote.isEmpty()?"Not ekle":"Not · "+(entryNote.length()>24?entryNote.substring(0,24)+"…":entryNote),ACCENT,false,this::editNote);
         add(primaryAction("Kaydet",this::saveCurrentEntry),-2,10);
         if(activeDraft){
-
             int prev=previousCategory();if(prev>=0)button("Önceki · "+name(prev),ACCENT,false,()->{if(!activeEntryMatches()){toast("Aktif kayıt değişti");return;}new AlertDialog.Builder(this).setMessage("Taslak değişiklikler kaydedilmeden önceki aktiviteye dönülsün mü?").setNegativeButton("İptal",null).setPositiveButton("Dön",(d,w)->{if(activeEntryMatches())choose(prev);else toast("Aktif kayıt değişti");}).show();});
-            button("Görev girişini sil",0xffff9c9c,false,this::deleteActiveTask);
-        }else if(entryId!=null)button("Görev girişini sil",0xffff9c9c,false,()->new AlertDialog.Builder(this).setMessage("Bu kayıt silinsin mi?").setNegativeButton("İptal",null).setPositiveButton("Sil",(d,w)->deleteEntry()).show());
+        }
     }
 
     void editNote(){
@@ -706,7 +765,6 @@ public class WatchActivity extends Activity {
         for(int i=0;i<logs.length();i++){JSONObject l=logs.optJSONObject(i);if(l==null||l.optString("id").equals(entryId))continue;next.add(l);}
         try{next.add(new JSONObject().put("id",entryId==null?UUID.randomUUID().toString():entryId).put("cat",entryCat).put("start",entryStart).put("end",entryEnd).put("note",entryNote));next.sort(java.util.Comparator.comparingLong(l->l.optLong("start")));JSONArray previous=logs;logs=new JSONArray(next);if(!save()){logs=previous;return;}finishEntrySave();}catch(JSONException e){toast("Kayıt oluşturulamadı.");}
     }
-    void deleteEntry(){if(entryId==null||findEntry(entryId)==null||!findEntry(entryId).toString().equals(entryOriginal)){toast("Kayıt değişti.");show(entryReturn);return;}JSONArray previous=logs,next=new JSONArray();for(int i=0;i<logs.length();i++){JSONObject l=logs.optJSONObject(i);if(l!=null&&!l.optString("id").equals(entryId))next.put(l);}logs=next;if(!save()){logs=previous;return;}requestQuickSync();show(entryReturn);}
     String compactTime(long ms){long minutes=Math.max(0,ms)/MIN;return minutes>=60?(minutes/60)+"sa "+(minutes%60)+"dk":minutes>0?minutes+" dk":(Math.max(0,ms)/1000)+" sn";}
     long periodStart(int days,long now){Calendar cal=Calendar.getInstance();cal.setTimeInMillis(now);cal.set(Calendar.HOUR_OF_DAY,0);cal.set(Calendar.MINUTE,0);cal.set(Calendar.SECOND,0);cal.set(Calendar.MILLISECOND,0);cal.add(Calendar.DAY_OF_YEAR,1-days);return cal.getTimeInMillis();}
     static long overlap(long start,long end,long from,long to){return Math.max(0,Math.min(end,to)-Math.max(start,from));}
@@ -743,7 +801,20 @@ public class WatchActivity extends Activity {
     }
     void categorySetting(boolean isWork){if(focusState!=0){Toast.makeText(this,"Önce seansı durdur",Toast.LENGTH_SHORT).show();return;}new AlertDialog.Builder(this).setTitle(isWork?"Çalışma kategorisi":"Mola kategorisi").setSingleChoiceItems(NAMES,isWork?workCat:restCat,(dialog,which)->{if(isWork)workCat=which;else restCat=which;save();dialog.dismiss();show("settings");}).setNegativeButton("İptal",null).show();}
     long lastCalendarMinute=-1;
-    void refresh(){long now=System.currentTimeMillis();if(live!=null){String value=active>=0?fmt(now-started):"00:00:00";if(!value.contentEquals(live.getText()))live.setText(value);}if(ring!=null)ring.invalidate();if(calendarGrid!=null&&lastCalendarMinute!=now/MIN){lastCalendarMinute=now/MIN;calendarGrid.invalidate();}updateEntryDuration(now);}
+    void refresh(){
+        long now=System.currentTimeMillis();
+        if(live!=null){
+            String value=active>=0?fmt(now-started):"00:00:00";
+            if(!value.contentEquals(live.getText()))live.setText(value);
+        }
+        if(ring!=null)ring.invalidate();
+        if(calendarGrid!=null&&lastCalendarMinute!=now/MIN){
+            lastCalendarMinute=now/MIN;
+            if(calendarGrid.first!=historyStart()){calendarJump=true;show("calendar");return;}
+            calendarGrid.invalidate();
+        }
+        updateEntryDuration(now);
+    }
     class Ring extends View{final Paint p=new Paint(3);Ring(){super(WatchActivity.this);}protected void onDraw(Canvas c){float x=getWidth()/2f,y=getHeight()/2f,r=Math.min(x,y)-dp(6);long left=focusState==1?Math.max(0,deadline-System.currentTimeMillis()):remaining;p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(6));p.setColor(0xff252528);c.drawCircle(x,y,r,p);p.setColor(WHITE);p.setStrokeCap(Paint.Cap.ROUND);c.drawArc(x-r,y-r,x+r,y+r,-90,360f*Math.min(1f,(float)left/Math.max(1,duration)),false,p);p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(dp(26));c.drawText(countdown(left),x,y-(p.ascent()+p.descent())/2,p);}}
     int catIndex(String id){for(int i=0;i<catIds.length;i++)if(catIds[i].equals(id))return i;return -1;}
     JSONArray categoryJson()throws JSONException{

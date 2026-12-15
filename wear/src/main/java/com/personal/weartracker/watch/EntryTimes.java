@@ -11,6 +11,29 @@ final class EntryTimes {
     record Interval(long start, long end, String category, boolean active) {}
     record Gap(long start, long end) {}
 
+    // Exact hits always win. Expand short blocks into nearby gaps only within this day.
+    static String calendarHit(JSONArray logs, long activeStart, long activeEnd,
+                              long from, long to, long at, long tolerance) {
+        String closest = null;
+        long distance = Long.MAX_VALUE;
+        for (int i = 0; i <= logs.length(); i++) {
+            boolean running = i == logs.length();
+            JSONObject log = logs.optJSONObject(i);
+            if (!running && log == null) continue;
+            long start = Math.max(from, running ? activeStart : log.optLong("start"));
+            long end = Math.min(to, running ? activeEnd : log.optLong("end"));
+            if (end <= start) continue;
+            String id = running ? "@active" : log.optString("id");
+            if (start <= at && at < end) return id;
+            long gap = Math.max(start - at, at - end);
+            if ((running || end - start < 2 * tolerance) && gap <= tolerance && gap < distance) {
+                distance = gap;
+                closest = id;
+            }
+        }
+        return closest;
+    }
+
     static List<Interval> occupied(JSONArray logs, String excludedId,
                                    String activeCategory, long activeStart, long activeEnd) {
         List<Interval> result = new ArrayList<>();

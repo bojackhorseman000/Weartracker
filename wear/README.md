@@ -1,7 +1,10 @@
-# WearTracker — Wear OS
-Native Android Views watch module. Standalone local data; no automatic phone synchronization. Android 11+ (API 30). Same application ID and signing certificate as phone, separately packaged for watch hardware.
-Build: `gradle :wear:assembleDebug`. CI artifact: WearTracker-Watch-APK.
-Install over wireless debugging: `adb pair WATCH_IP:PAIR_PORT`, `adb connect WATCH_IP:DEBUG_PORT`, `adb install -r wear-debug.apk`. Pair and debug ports differ; use values displayed on watch.
-The running timer persists timestamps. On reopening, overdue focus sessions are closed at their deadline; no guaranteed background alarm or automatic next session. JSON export uses the system file picker if available. Phone import replaces its dataset, not merges it; do not import over existing phone data without backing it up.
+# WearTracker 3.5 · Wear OS
 
-2.5: daily timeline with gap rows, manual/future entries and editing/deletion, local favorites, phone-defined goals, optional foreground sync every 30 seconds. No background synchronization, no notification reminder yet. Category/focus configuration remains separate except phone category metadata. Test both apps on real devices before relying on synchronization; export backups first.
+Android 11 ve üzeri için yerel saat uygulaması. Telefon ve saat aynı uygulama kimliğini ve imza anahtarını kullanır. Derleme, eşitleme ve yedekleme bilgileri [ana dizindeki kılavuzda](../README.md) bulunur.
+
+- **Takvim** bölümünde kayda dokunarak düzenleyiciyi aç. Kısa bir aktif kayda ulaşmak için ⋮ → Aktif kayıt yolunu da kullanabilirsin.
+- **Bitir** geçen süreyi kaydeder. **Sil** onaydan sonra kaydı kaldırır. Bağlı bir odak seansı varsa duraklar.
+- **Başlangıç ve bitiş** alanlarında çerçeveyi çevirerek zamanı değiştir. Uygula ile taslağa dön, Kaydet ile değişikliği tamamla.
+- **Ayarlar** bölümünde periyodik titreşimi, odak bildirimlerini ve otomatik eşitlemeyi yönetebilirsin. Güç tasarrufu zamanlamayı geciktirebilir.
+
+Saat APK'sı için `gradle :wear:assembleDebug` çalıştır. Eşleştirilmiş bir cihaza yüklemek için `adb install -r wear/build/outputs/apk/debug/wear-debug.apk` kullanabilirsin. JSON dışa aktarma cihazın dosya seçicisine bağlıdır.

@@ -12,6 +12,31 @@ public class EntryTimesTest {
         return new JSONObject().put("id",id).put("cat","a").put("start",start).put("end",end);
     }
 
+    @Test public void shortActiveCanBeTappedOnEitherSideOfNow() throws Exception {
+        JSONArray logs=new JSONArray().put(log("later",700,800));
+        assertEquals("@active",EntryTimes.calendarHit(logs,500,501,0,1000,495,10));
+        assertEquals("@active",EntryTimes.calendarHit(logs,500,501,0,1000,501,10));
+        assertEquals("@active",EntryTimes.calendarHit(logs,500,501,0,1000,510,10));
+        assertNull(EntryTimes.calendarHit(logs,500,501,0,1000,512,10));
+    }
+
+    @Test public void touchNeverStealsAdjacentEntriesOrOtherDays() throws Exception {
+        JSONArray logs=new JSONArray().put(log("yesterday",99,100))
+                .put(log("before",100,500)).put(log("plan",501,600));
+        assertEquals("before",EntryTimes.calendarHit(logs,500,501,100,1000,499,10));
+        assertEquals("@active",EntryTimes.calendarHit(logs,500,501,100,1000,500,10));
+        assertEquals("plan",EntryTimes.calendarHit(logs,500,501,100,1000,501,10));
+        assertNull(EntryTimes.calendarHit(logs,500,501,600,1000,600,10));
+        assertNull(EntryTimes.calendarHit(logs,999,1000,1000,2000,1000,10));
+    }
+
+    @Test public void nearestShortBlockWinsOnlyWithinTolerance() throws Exception {
+        JSONArray logs=new JSONArray().put(log("a",20,22)).put(log("b",30,32));
+        assertEquals("a",EntryTimes.calendarHit(logs,0,0,0,100,25,10));
+        assertEquals("b",EntryTimes.calendarHit(logs,0,0,0,100,27,10));
+        assertNull(EntryTimes.calendarHit(logs,0,0,0,100,80,10));
+    }
+
     @Test public void lastUsesEndAndKeepsMillisecondBoundary() throws Exception {
         JSONArray logs=new JSONArray().put(log("old",100,300)).put(log("recent",500,960));
         List<EntryTimes.Interval> occupied=EntryTimes.occupied(logs,null,null,0,0);
