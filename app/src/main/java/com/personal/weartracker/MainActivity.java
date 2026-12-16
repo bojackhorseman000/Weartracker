@@ -124,7 +124,7 @@ public class MainActivity extends Activity {
     }
     private void message(String text) { Toast.makeText(this,text,Toast.LENGTH_SHORT).show(); }
     @Override public void onBackPressed() {
-        web.evaluateJavascript("(()=>{const top=document.querySelector('#deleteDialog[open]')||document.querySelector('dialog[open]');if(!top)return false;top.close();return true})()",
+        web.evaluateJavascript("typeof window.handleBack==='function' ? window.handleBack() : false",
                 value -> { if (!"true".equals(value)) super.onBackPressed(); });
     }
 }

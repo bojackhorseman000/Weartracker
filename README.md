@@ -1,13 +1,16 @@
 # WearTracker
 
-Türkçe, çevrimdışı zaman takibi. **Telefon 1.8** ve **Wear OS 3.5** ayrı APK'lardır. İki cihazda da kayıt başlatabilir, geçmişe giriş ekleyebilir ve kayıtları düzenleyebilirsin.
+Türkçe, çevrimdışı zaman takibi. **Telefon 1.9** ve **Wear OS 3.6** ayrı APK'lardır. İki cihazda da kayıt başlatabilir, geçmişe giriş ekleyebilir ve kayıtları düzenleyebilirsin.
 
 ## Günlük kullanım
 
 - **Başlatmak için** bir kategoriye dokun. Başka bir kategori seçtiğinde önceki süre kaydedilir.
-- **Durdurmak için** telefonda Durdur'a, saatte aktif kaydı açıp Bitir'e dokun. Telefonda kısa girişleri kaldırma ayarı açıksa bir dakikadan kısa otomatik kayıtlar atlanır.
+- **Durdurmak için** her iki cihazda Bitir'e dokun. Telefonda kısa girişleri kaldırma ayarı açıksa bir dakikadan kısa otomatik kayıtlar atlanır.
+- **Düzenlemek için** aktif kategoriye yeniden dokun; bu işlem sayacı durdurmaz. Telefonun aktif kayıt çubuğu diğer ekranlarda ve sayaç görünmezken erişilebilir kalır.
+- Telefonda bitirme, aktivite değiştirme ve silme işlemlerinden sonra kısa süreli **Geri al** kullanılabilir; arada başka bir kayıt değişirse geri alma uygulanmaz. Saatte normal aktivite bitirmeyi sekiz saniye içinde geri alabilirsin (bağlı bir Odak seansı hariç).
+- **Favoriler:** telefonda Ayarlar → Kategoriler bölümünden yıldızla; saatte kategoriye uzun bas veya menüden Favoriler'i aç. Favoriler cihaza özeldir.
 - **Silmek için** Takvim'de kayda dokun, Sil'i seç ve onayla. Aktif kaydı silmek sayacı durdurur ve geçen süreyi geçmişe eklemez. Kategori korunur. Birden fazla güne taşan kaydın tamamı silinir.
-- **Kısa bir kaydı açmak için** telefonda Devam ediyor kartına veya Geçmiş'teki satıra dokun. Saatte Takvim menüsünden Aktif kayıt'ı seçebilirsin.
+- **Kısa bir kaydı açmak için** telefonda Devam ediyor kartına veya Geçmiş'teki satıra dokun. Saatte takvim başlığındaki tarih menüsünden Aktif kayıt'ı seçebilirsin.
 - **Eksik bir süreyi eklemek için** takvimde boş bir saate dokun. Uygulama 15 dakikalık bir aralık önerir ve öneriyi komşu kayıtların sınırında keser. Kaydetmeden önce saatleri değiştirebilirsin.
 - **Planlı kayıtlar** takvimde görünür. Raporlara yalnızca geçen süre eklenir. Gün sınırını aşan süreler ilgili günlere bölünür.
 
@@ -33,4 +36,4 @@ gradle :app:lintDebug :wear:lintDebug
 
 Telefonun web arayüzünü önizlemek için `python -m http.server 8000 --directory app/src/main/assets` komutunu çalıştır. Tarayıcı sürümü verileri localStorage içinde tutar. Saat eşitlemesi Android uygulamasında çalışır.
 
-İsteğe bağlı dokunma testleri için Playwright ve Chromium kurulu bir ortamda `node tests/calendar-ui.cjs` çalıştır. Yerel Chromium yolu `CHROMIUM_PATH` ile belirtilebilir.
+İsteğe bağlı dokunma testleri için Playwright ve Chromium kurulu bir ortamda `node tests/calendar-ui.cjs` ve `node tests/ux-ui.cjs` çalıştır. Yerel Chromium yolu `CHROMIUM_PATH` ile belirtilebilir.

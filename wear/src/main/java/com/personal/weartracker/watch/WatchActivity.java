@@ -42,6 +42,15 @@ public class WatchActivity extends Activity {
     TextView entryFinishView, entryClearView, entryDeleteView;
     EntryTimes.Gap entryFit;
     boolean entryStale, entryStartedFromTimer;
+    String entryInitial="", undoExpected="";
+    JSONArray undoLogs;
+    String undoCat, undoNote;
+    long undoStarted, undoUntil;
+    int adjustInitial;
+    long undoIdle;
+    final java.util.Map<String,Integer> pageScroll=new java.util.HashMap<>();
+    TextView undoView;
+
     int statsDays=1,adjustDraft=1,adjustMin=1,adjustMax=180;
     final java.util.LinkedHashSet<String> favorites=new java.util.LinkedHashSet<>();
     int historyOffset=0,calendarScale=2,calendarScrollY=0; boolean calendarJump=true; int reminderMinutes=0; long idleSince=0; boolean focusAlerts=false; TextView homeNote; String voiceTarget=""; String entryReturn="history"; CalendarGrid calendarGrid; LinearLayout calendarHeader; String entryId=null,entryCat="",entryNote="",entryExpectedCat="",entryExpectedNote="",entryOriginal=""; long entryExpectedStart=0; boolean entryOpen=false; long entryStart=0,entryEnd=0,entryAnchor=0; TextView adjustPreview,adjustError; boolean adjustClock=false,adjustingStart=false; Long adjustExactTime; int entryScrollY; long lastRotary=0; int rotaryStreak=0; String adjustLabel="",adjustReturn="settings"; IntAction adjustAction; float rotaryRemainder=0;
@@ -58,14 +67,70 @@ public class WatchActivity extends Activity {
     void closeActive(long end){end=Math.min(end,activeBoundary());if(active>=0&&end>started){try{JSONObject l=new JSONObject();l.put("id",UUID.randomUUID().toString());l.put("cat",catIds[active]);l.put("start",started);l.put("end",end);l.put("note",activeNote);logs.put(l);sortLogs();}catch(JSONException e){throw new IllegalStateException(e);}}active=-1;started=0;activeNote="";}
     void sortLogs(){java.util.ArrayList<JSONObject> sorted=new java.util.ArrayList<>();for(int i=0;i<logs.length();i++){JSONObject l=logs.optJSONObject(i);if(l!=null)sorted.add(l);}sorted.sort(java.util.Comparator.comparingLong(l->l.optLong("start")));logs=new JSONArray(sorted);}
     void switchTo(int i,long now){if(active==i)return;closeActive(now);active=i;started=i>=0?now:0;}
-    void stopActivity(){choose(-1);}
+    void stopActivity(){
+        if(active<0)return;
+        undoUntil=0;
+        // Keep a short-lived, local undo only when no Pomodoro would need rewinding.
+        long now=System.currentTimeMillis();
+        if(advance(now,false)||active<0){show(page);return;}
+        if(focusState!=1){
+            undoLogs=new JSONArray();
+            for(int i=0;i<logs.length();i++)undoLogs.put(logs.optJSONObject(i));
+            undoCat=catIds[active];undoNote=activeNote;undoStarted=started;undoIdle=idleSince;
+        }else undoLogs=null;
+        boolean committed=changeActivity(-1,now);
+        if(committed&&undoLogs!=null&&active<0){
+            undoExpected=trackingSignature();undoUntil=android.os.SystemClock.elapsedRealtime()+8000;
+        }else undoLogs=null;
+        resetHomeScroll();show("home");
+    }
+    void undoStop(){
+        if(undoLogs==null)return;
+        load();
+        if(!WatchUiState.undoStillValid(android.os.SystemClock.elapsedRealtime(),undoUntil,undoExpected,trackingSignature())||catIndex(undoCat)<0){
+            undoLogs=null;toast("Kayıt değişti; geri alınamadı.");show(page);return;
+        }
+        if(!WatchUiState.canResume(undoLogs,undoStarted,System.currentTimeMillis())){
+            undoLogs=null;toast("Yeni bir zaman aralığı başladı; geri alınamadı.");show(page);return;
+        }
+        logs=undoLogs;active=catIndex(undoCat);started=undoStarted;activeNote=undoNote;idleSince=undoIdle;
+        undoLogs=null;
+        if(save()){requestQuickSync();toast("Sayaç geri açıldı");}else load();
+        show("home");
+    }
+    String trackingSignature(){
+        try{return snapshot().toString()+"|"+focusState+"|"+deadline+"|"+remaining+"|"+phase+"|"+count+"|"+cycle;}
+        catch(JSONException e){return "";}
+    }
     void selectCategory(int i){if(active==i&&i>=0){editActiveTask();return;}choose(i);}
     int previousCategory(){
         if(active<0)return -1;
         return WatchMerge.previousCategory(logs,catIds,active,started);
     }
     void requestQuickSync(){WatchSync.kick(this,false,false);}
-    void choose(int i){long now=System.currentTimeMillis();advance(now,false);if(i>=0&&active==i){show("home");return;}if(i>=0&&plannedNow(now)){Toast.makeText(this,"Planlı kayıt var. Takvimden düzenle.",Toast.LENGTH_LONG).show();return;}int next=i;if(focusState==1){remaining=Math.max(0,deadline-now);focusState=2;deadline=0;closeActive(now);}switchTo(next,now);if(save())requestQuickSync();else load();show("home");}
+    void resetHomeScroll(){
+        if(page.equals("home")&&scroll!=null)scroll.scrollTo(0,0);
+        pageScroll.remove("home");
+    }
+    boolean changeActivity(int i,long now){
+        if(i>=0&&active==i)return false;
+        if(i>=0&&plannedNow(now)){
+            toast("Planlı kayıt var. Takvimden düzenle.");return false;
+        }
+        if(focusState==1){
+            remaining=Math.max(0,deadline-now);focusState=2;deadline=0;closeActive(now);
+        }
+        switchTo(i,now);
+        if(save()){requestQuickSync();return true;}
+        load();return false;
+    }
+    void choose(int i){
+        long now=System.currentTimeMillis();
+        advance(now,false);
+        undoLogs=null;
+        if(changeActivity(i,now))resetHomeScroll();
+        show("home");
+    }
     int phaseMinutes(){return phase==0?work:phase==1?rest:longRest;}
     String phaseName(){return phase==0?"Çalışma":phase==1?"Kısa mola":"Uzun mola";}
     void ready(int p){phase=p;focusState=0;deadline=0;duration=remaining=phaseMinutes()*MIN;}
@@ -136,27 +201,64 @@ public class WatchActivity extends Activity {
         TextView arrow=text(favorites.contains(catIds[i])?"★":"›",12,MUTED);row.addView(arrow,new LinearLayout.LayoutParams(dp(18),-2));
         row.setContentDescription(name(i)+" başlat");row.setClickable(true);row.setFocusable(true);GradientDrawable base=bg(0xff101012,0,22);row.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22ffffff),base,null));row.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);selectCategory(i);});row.setOnLongClickListener(v->{String id=catIds[i];if(favorites.contains(id))favorites.remove(id);else if(favorites.size()<4)favorites.add(id);else{toast("En fazla 4 favori");return true;}save();show("home");return true;});add(row,-2,4);
     }
+    void toggleFavorite(int index){
+        String id=catIds[index];
+        if(favorites.contains(id)){favorites.remove(id);toast("Favoriden çıkarıldı");}
+        else if(favorites.size()<4){favorites.add(id);toast("Favorilere eklendi");}
+        else{toast("En fazla 4 favori");return;}
+        if(!save())load();show(page);
+    }
+    java.util.List<Integer> orderedCategories(){
+        return WatchUiState.categoryOrder(catIds,favorites);
+    }
     void categoryGrid(){
-        int size=NAMES.length;LinearLayout row=null;
-        for(int i=0;i<size;i++){
-            if(i%3==0){row=new LinearLayout(this);row.setGravity(Gravity.CENTER);add(row,-2,4);}
-            final int index=i;LinearLayout cell=new LinearLayout(this);cell.setOrientation(LinearLayout.VERTICAL);cell.setGravity(Gravity.CENTER);cell.setPadding(dp(1),dp(2),dp(1),dp(3));
+        int columns=getResources().getConfiguration().screenWidthDp<185||
+                getResources().getConfiguration().fontScale>1.15f?2:3;
+        java.util.List<Integer> order=orderedCategories();
+        LinearLayout row=null;
+        for(int pos=0;pos<order.size();pos++){
+            final int index=order.get(pos);
+            if(pos%columns==0){row=new LinearLayout(this);row.setGravity(Gravity.CENTER);add(row,-2,5);}
+            LinearLayout cell=new LinearLayout(this);cell.setOrientation(LinearLayout.VERTICAL);
+            cell.setGravity(Gravity.CENTER);cell.setPadding(dp(1),dp(3),dp(1),dp(5));
+            cell.setMinimumHeight(dp(80));
             cell.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x24bce3d4),null,bg(Color.WHITE,0,18)));
-            CategoryIcon icon=new CategoryIcon(this,catIds[i],color(i),i==active,favorites.contains(catIds[i]));cell.addView(icon,new LinearLayout.LayoutParams(dp(47),dp(47)));
-            TextView label=text(name(i),10,i==active?color(i):WHITE);label.setMaxLines(2);label.setEllipsize(android.text.TextUtils.TruncateAt.END);label.setMinHeight(dp(25));cell.addView(label,new LinearLayout.LayoutParams(-1,-2));
-            cell.setContentDescription(name(i)+(i==active?", aktif, düzenle":" başlat"));cell.setClickable(true);cell.setFocusable(true);
+            CategoryIcon icon=new CategoryIcon(this,catIds[index],color(index),index==active,favorites.contains(catIds[index]));
+            cell.addView(icon,new LinearLayout.LayoutParams(dp(46),dp(46)));
+            TextView label=text(name(index),11,index==active?color(index):WHITE);
+            label.setMaxLines(3);label.setEllipsize(android.text.TextUtils.TruncateAt.END);label.setMinHeight(dp(28));
+            cell.addView(label,new LinearLayout.LayoutParams(-1,-2));
+            cell.setContentDescription(name(index)+(index==active?", aktif, düzenle":" başlat")+(favorites.contains(catIds[index])?", favori":""));
+            cell.setClickable(true);cell.setFocusable(true);
             cell.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);selectCategory(index);});
-            cell.setOnLongClickListener(v->{String id=catIds[index];if(favorites.contains(id))favorites.remove(id);else if(favorites.size()<4)favorites.add(id);else{toast("En fazla 4 favori");return true;}save();show("home");return true;});
+            cell.setOnLongClickListener(v->{toggleFavorite(index);return true;});
             row.addView(cell,new LinearLayout.LayoutParams(0,-2,1));
-            if(i==size-1&&i%3!=2)for(int k=i%3;k<2;k++)row.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
+            if(pos==order.size()-1)for(int k=pos%columns+1;k<columns;k++)row.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
         }
+    }
+    void favoriteSettings(){
+        String[] labels=NAMES.clone();
+        for(int i=0;i<labels.length;i++)labels[i]=(favorites.contains(catIds[i])?"★ ":"")+labels[i];
+        new AlertDialog.Builder(this).setTitle("Favoriler · "+favorites.size()+"/4")
+                .setItems(labels,(dialog,index)->{toggleFavorite(index);favoriteSettings();})
+                .setNegativeButton("Bitti",null).show();
     }
     static int reportColor(int input){
         float[] hsv=new float[3];Color.colorToHSV(input,hsv);if(hsv[1]<.035f){hsv[2]=Math.min(hsv[2],.76f);}else{hsv[1]=Math.min(.86f,Math.max(.46f,hsv[1]*1.75f+.16f));hsv[2]=Math.min(.92f,hsv[2]);}return Color.HSVToColor(hsv);
     }
     void homeMenu(){
-        String[] items={"Takvim","Yeni kayıt","Odak","Bugünün raporu","Aktif kayda not","Eşitle","Ayarlar"};
-        new AlertDialog.Builder(this).setItems(items,(d,i)->{switch(i){case 0:historyOffset=0;calendarJump=true;show("calendar");break;case 1:historyOffset=0;newEntry();break;case 2:show("focus");break;case 3:statsDays=1;show("day");break;case 4:activeNoteDialog();break;case 5:startSync();break;case 6:show("settings");break;}}).show();
+        java.util.ArrayList<String> labels=new java.util.ArrayList<>();
+        java.util.ArrayList<Runnable> actions=new java.util.ArrayList<>();
+        if(active>=0){labels.add("Aktif kaydı düzenle");actions.add(this::editActiveTask);
+            labels.add("Aktif kaydı bitir");actions.add(this::stopActivity);}
+        labels.add("Takvim");actions.add(()->{historyOffset=0;calendarJump=true;show("calendar");});
+        labels.add("Yeni kayıt");actions.add(()->{historyOffset=0;newEntry();});
+        labels.add("Odak");actions.add(()->show("focus"));
+        labels.add("Bugünün raporu");actions.add(()->{statsDays=1;show("day");});
+        labels.add("Favoriler");actions.add(this::favoriteSettings);
+        labels.add("Eşitle");actions.add(this::startSync);
+        labels.add("Ayarlar");actions.add(()->show("settings"));
+        new AlertDialog.Builder(this).setItems(labels.toArray(new String[0]),(d,i)->actions.get(i).run()).show();
     }
     void activeNoteDialog(){if(active<0){toast("Aktif kayıt yok.");return;}final int cat=active;final long start=started;EditText e=new EditText(this);e.setText(activeNote);e.setHint("Not");e.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(250)});
         new AlertDialog.Builder(this).setTitle("Aktif kayıt notu").setView(e).setNegativeButton("İptal",null).setNeutralButton("Sesle",(d,w)->voiceNote("active")).setPositiveButton("Kaydet",(d,w)->{if(active!=cat||started!=start){toast("Aktif kayıt değişti");return;}activeNote=e.getText().toString();save();show(page);}).show();
@@ -220,25 +322,42 @@ public class WatchActivity extends Activity {
         panel.setBackground(ripple(SELECTED,0,22));
         subtitle=text(active>=0?name(active)+" · Aktif":"Aktif kayıt yok",13,active>=0?color(active):MUTED);subtitle.setMaxLines(2);panel.addView(subtitle,new LinearLayout.LayoutParams(-1,-2));
         live=text(active>=0?fmt(System.currentTimeMillis()-started):"00:00:00",29,WHITE);live.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));live.setFontFeatureSettings("'tnum'");if(active>=0){live.setClickable(true);live.setFocusable(true);live.setContentDescription("Başlangıç saatini ayarla");live.setOnClickListener(v->editElapsed());}LinearLayout.LayoutParams time=new LinearLayout.LayoutParams(-1,-2);time.topMargin=dp(4);panel.addView(live,time);if(active>=0&&!activeNote.isEmpty()){homeNote=text(activeNote,11,MUTED);homeNote.setMaxLines(1);homeNote.setEllipsize(android.text.TextUtils.TruncateAt.END);panel.addView(homeNote,new LinearLayout.LayoutParams(-1,-2));}
-        panel.setClickable(true);panel.setFocusable(true);panel.setContentDescription(active>=0?name(active)+", aktif. Bitir, önceki aktiviteye dön veya düzenle":"Aktivite seç");panel.setOnClickListener(v->{if(active>=0)editActiveTask();else show("cats");});panel.setOnLongClickListener(v->{if(active>=0){activeNoteDialog();return true;}return false;});add(panel,-2,2);
+        panel.setClickable(true);panel.setFocusable(true);panel.setContentDescription(active>=0?name(active)+", aktif kaydı düzenle":"Aktivite seç");panel.setOnClickListener(v->{if(active>=0)editActiveTask();else show("cats");});panel.setOnLongClickListener(v->{if(active>=0){activeNoteDialog();return true;}return false;});add(panel,-2,2);
+        if(active>=0){
+            pair("Düzenle",ACCENT,false,this::editActiveTask,"Bitir",ACCENT,true,this::stopActivity);
+        }
     }
-    void goHome(){if(page.equals("entry")||page.equals("adjust")){new AlertDialog.Builder(this).setMessage("Kaydedilmemiş değişiklikler bırakılıp ana ekrana dönülsün mü?").setNegativeButton("Kal",null).setPositiveButton("Ana ekran",(d,w)->show("home")).show();}else show("home");}
+    String entryDraftSignature(){return entryCat+"|"+entryStart+"|"+entryOpen+"|"+entryEnd+"|"+entryNote;}
+    boolean draftDirty(){return !entryInitial.equals(entryDraftSignature());}
+    void leaveEditor(String target,boolean includeEntry){
+        boolean dirty=page.equals("adjust")&&adjustDraft!=adjustInitial||
+                includeEntry&&(page.equals("entry")||page.equals("adjust")&&adjustReturn.equals("entry"))&&draftDirty();
+        if(!dirty){show(target);return;}
+        new AlertDialog.Builder(this).setTitle("Değişiklikler bırakılsın mı?")
+                .setMessage("Kaydedilmemiş düzenlemeler kaybolacak.")
+                .setNegativeButton("Kal",null).setPositiveButton("Vazgeç",(d,w)->show(target)).show();
+    }
+    void goHome(){if(isEditing())leaveEditor("home",true);else show("home");}
     void show(String target){
-        int previousScroll=scroll!=null&&page.equals(target)?scroll.getScrollY():page.equals("adjust")&&target.equals("entry")?entryScrollY:0;
+        if(scroll!=null&&!page.equals("calendar")&&!isEditing())pageScroll.put(page,scroll.getScrollY());
+        if(target.equals("entry")&&!page.equals("entry")&&!page.equals("adjust"))entryInitial=entryDraftSignature();
+        if(target.equals("adjust")&&!page.equals("adjust"))adjustInitial=adjustDraft;
+        int previousScroll=scroll!=null&&page.equals(target)?scroll.getScrollY():page.equals("adjust")&&target.equals("entry")?entryScrollY:
+                target.equals("entry")||target.equals("adjust")?0:pageScroll.getOrDefault(target,0);
         if(scroll!=null&&page.equals("entry")&&target.equals("adjust"))entryScrollY=scroll.getScrollY();
         boolean transition=scroll!=null&&!page.equals(target);
         if(page.equals("calendar")&&scroll!=null&&!calendarJump)calendarScrollY=scroll.getScrollY();
         page=target;calendarGrid=null;calendarHeader=null;live=null;subtitle=null;ring=null;adjustValue=null;adjustPreview=null;adjustError=null;
         syncStatusView=null;lastSyncView=null;rotaryRemainder=0;rotaryStreak=0;lastRotary=0;
-        entryStartView=entryEndView=entryDurationView=entryProblemView=entryFitView=entryFinishView=entryClearView=entryDeleteView=null;
+        entryStartView=entryEndView=entryDurationView=entryProblemView=entryFitView=entryFinishView=entryClearView=entryDeleteView=null;undoView=null;
         ScrollView sc=new ScrollView(this);scroll=sc;sc.setFillViewport(true);sc.setVerticalScrollBarEnabled(false);sc.setBackgroundColor(Color.BLACK);body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setGravity(Gravity.CENTER_HORIZONTAL);int width=getResources().getConfiguration().screenWidthDp;int pad=Math.max(16,Math.round(width*.12f));sc.addView(body,new ScrollView.LayoutParams(-1,-2));LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(Color.BLACK);
-        LinearLayout fixed=new LinearLayout(this);fixed.setGravity(Gravity.CENTER_VERTICAL);fixed.setPadding(dp(Math.max(14,Math.round(width*.10f))),dp(18),dp(Math.max(14,Math.round(width*.10f))),0);root.addView(fixed,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout fixed=new LinearLayout(this);fixed.setGravity(Gravity.CENTER_VERTICAL);fixed.setPadding(dp(Math.max(14,Math.round(width*.10f))),dp(getResources().getConfiguration().isScreenRound()?16:8),dp(Math.max(14,Math.round(width*.10f))),0);root.addView(fixed,new LinearLayout.LayoutParams(-1,-2));
         body.setPadding(dp(target.equals("calendar")?Math.max(12,Math.round(width*.09f)):pad),dp(3),dp(target.equals("calendar")?Math.max(12,Math.round(width*.09f)):pad),dp(32));root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);
         if(target.equals("calendar"))calendarHeader=fixed;
         else if(target.equals("home")){
-            fixed.addView(calendarControl("▤",18,MUTED,"Günlük takvim",()->{historyOffset=0;calendarJump=true;show("calendar");}),new LinearLayout.LayoutParams(dp(34),-2));
+            fixed.addView(calendarControl("▤",18,MUTED,"Günlük takvim",()->{historyOffset=0;calendarJump=true;show("calendar");}),new LinearLayout.LayoutParams(dp(40),-2));
             TextView brand=text("Aktiviteler",14,WHITE);brand.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));fixed.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-            fixed.addView(calendarControl("⋮",22,MUTED,"Diğer araçlar",this::homeMenu),new LinearLayout.LayoutParams(dp(34),-2));
+            fixed.addView(calendarControl("⋮",22,MUTED,"Diğer araçlar",this::homeMenu),new LinearLayout.LayoutParams(dp(40),-2));
         }else{
             boolean entryPage=target.equals("entry");
             fixed.addView(calendarControl(entryPage?"‹":"⌂",25,ACCENT,entryPage?"Geri":"Ana ekran",entryPage?this::onBackPressed:this::goHome),new LinearLayout.LayoutParams(dp(42),-2));
@@ -249,6 +368,9 @@ public class WatchActivity extends Activity {
             fixed.addView(calendarControl(entryPage?"✓":"‹",23,entryPage?ACCENT:MUTED,entryPage?"Kaydet":"Geri",entryPage?this::saveCurrentEntry:this::onBackPressed),new LinearLayout.LayoutParams(dp(42),-2));
         }
       if(target.equals("home")){
+        if(undoLogs!=null&&active<0&&undoUntil>android.os.SystemClock.elapsedRealtime()){
+            undoView=action("↶ Bitirmeyi geri al",ACCENT,true,this::undoStop);add(undoView,-2,3);
+        }
         if(active>=0)activePanel();
         categoryGrid();
         
@@ -279,10 +401,10 @@ public class WatchActivity extends Activity {
         }
         if(adjustReturn.equals("entry")){
             add(primaryAction("Kaydet",this::saveAdjustedEntry),-2,9);
-            pair("İptal",ACCENT,false,()->show("entry"),"Uygula",ACCENT,false,this::applyAdjustment);
+            pair("İptal",ACCENT,false,()->leaveEditor("entry",false),"Uygula",ACCENT,false,this::applyAdjustment);
         }else{
             add(primaryAction("Kaydet",this::applyAdjustment),-2,9);
-            button("İptal",ACCENT,false,()->show(adjustReturn));
+            button("İptal",ACCENT,false,()->leaveEditor(adjustReturn,false));
         }
       }
       else if(target.equals("vibration")){showVibrationSettings();}
@@ -291,9 +413,10 @@ public class WatchActivity extends Activity {
       if(previousScroll>0&&!target.equals("calendar")){
           sc.post(()->{if(scroll==sc)sc.scrollTo(0,previousScroll);});
       }
-      if(transition){
-          body.setAlpha(0.82f);
-          body.animate().alpha(1f).setDuration(120).start();
+      if(transition&&android.animation.ValueAnimator.areAnimatorsEnabled()){
+          body.setAlpha(0.65f);body.setTranslationY(dp(5));
+          body.animate().alpha(1f).translationY(0).setDuration(160)
+                  .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
       }
     }
     void showSettings(){
@@ -306,6 +429,7 @@ public class WatchActivity extends Activity {
             focusAlerts=!focusAlerts;save();if(focusAlerts)alertPermission();show("settings");
         });
 
+        button("Favoriler · "+favorites.size()+"/4",ACCENT,false,this::favoriteSettings);
         add(text("Odak",12,MUTED),-2,16);
         button("Çalışma · "+work+" dk",ACCENT,false,()->number("Çalışma",work,180,v->{work=v;}));
         button("Kısa mola · "+rest+" dk",ACCENT,false,()->number("Kısa mola",rest,120,v->{rest=v;}));
@@ -358,7 +482,7 @@ public class WatchActivity extends Activity {
     }
     void editElapsed(){
         entryScrollY=0;
-        if(prepareActiveEntry()){entryStartedFromTimer=true;editClock(true);}
+        if(prepareActiveEntry()){entryInitial=entryDraftSignature();entryStartedFromTimer=true;editClock(true);}
     }
     void changeDraft(int step){
         int next=Math.max(adjustMin,Math.min(adjustMax,adjustDraft+step));
@@ -404,10 +528,10 @@ public class WatchActivity extends Activity {
     }
     long calendarFirst(){return historyStart();}
     TextView calendarControl(String label,float size,int tint,String desc,Runnable run){
-        TextView v=text(label,size,tint);v.setMinHeight(dp(40));v.setContentDescription(desc);v.setClickable(true);v.setFocusable(true);v.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22ffffff),null,bg(Color.WHITE,0,16)));v.setOnClickListener(w->{w.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);run.run();});return v;
+        TextView v=text(label,size,tint);v.setMinHeight(dp(44));v.setContentDescription(desc);v.setClickable(true);v.setFocusable(true);v.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22ffffff),null,bg(Color.WHITE,0,16)));v.setOnClickListener(w->{w.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);run.run();});return v;
     }
     void calendarMenu(){
-        String[] options={active>=0?"Aktif kayıt · "+name(active):"Aktivite başlat","Yeni kayıt","Bugüne dön","Yakınlaştır","Uzaklaştır","24 saat görünümü","Geçmiş / liste","Odak","Rapor","Eşitle","Ayarlar"};
+        String[] options={active>=0?"Aktif kayıt · "+name(active):"Aktivite başlat","Yeni kayıt","Bugüne dön","Yakınlaştır","Uzaklaştır","24 saat görünümü","Geçmiş / liste","Odak","Rapor","Eşitle","Ayarlar","Tarih seç","Ana ekran"};
         new AlertDialog.Builder(this).setItems(options,(d,i)->{switch(i){
             case 0:if(active>=0)editActiveTask();else show("home");break;
             case 1:newEntry();break;
@@ -420,23 +544,25 @@ public class WatchActivity extends Activity {
             case 8:show("day");break;
             case 9:startSync();break;
             case 10:show("settings");break;
+            case 11:calendarDatePicker();break;
+            case 12:goHome();break;
         }}).show();
     }
     void showCalendar(){
         String date=historyOffset==0?"Bugün":stamp(historyStart(),"d MMM");
-        calendarHeader.addView(calendarControl("⌂",22,ACCENT,"Ana ekran",this::goHome),new LinearLayout.LayoutParams(dp(28),-2));
-        calendarHeader.addView(calendarControl("‹",23,MUTED,"Önceki gün",()->calendarMove(-1)),new LinearLayout.LayoutParams(dp(27),-2));
-        TextView dateButton=calendarControl(date,13,WHITE,"Tarih seç: "+date,this::calendarDatePicker);dateButton.setMaxLines(1);dateButton.setEllipsize(android.text.TextUtils.TruncateAt.END);calendarHeader.addView(dateButton,new LinearLayout.LayoutParams(0,-2,1));
-        calendarHeader.addView(calendarControl("›",23,MUTED,"Sonraki gün",()->calendarMove(1)),new LinearLayout.LayoutParams(dp(27),-2));
-        calendarHeader.addView(calendarControl("⋮",21,ACCENT,"Takvim menüsü",this::calendarMenu),new LinearLayout.LayoutParams(dp(27),-2));
+        calendarHeader.addView(calendarControl("‹",25,MUTED,"Önceki gün",()->calendarMove(-1)),new LinearLayout.LayoutParams(dp(44),-2));
+        TextView dateButton=calendarControl(date+" ⋮",13,WHITE,"Takvim menüsü: "+date,this::calendarMenu);
+        dateButton.setMaxLines(2);dateButton.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        calendarHeader.addView(dateButton,new LinearLayout.LayoutParams(0,-2,1));
+        calendarHeader.addView(calendarControl("›",25,MUTED,"Sonraki gün",()->calendarMove(1)),new LinearLayout.LayoutParams(dp(44),-2));
         calendarGrid=new CalendarGrid(calendarFirst(),1,calendarHourDp[calendarScale]);final CalendarGrid grid=calendarGrid;add(grid,24*calendarHourDp[calendarScale]+grid.headerDp+8,0);
         final ScrollView sc=scroll;final boolean jump=calendarJump;calendarJump=false;
         sc.post(()->{if(scroll!=sc||calendarGrid!=grid)return;if(jump){if(historyOffset==0&&calendarScale>0){long now=System.currentTimeMillis(),a=midnight(now),b=shiftDay(a,1);float y=grid.gridY(now,a,b);sc.scrollTo(0,Math.max(0,grid.getTop()+(int)y-sc.getHeight()/2));}else sc.scrollTo(0,0);}else sc.scrollTo(0,calendarScrollY);});
     }
     void zoomCalendar(int step){int next=Math.max(0,Math.min(calendarHourDp.length-1,calendarScale+step));if(next==calendarScale)return;calendarScale=next;calendarJump=true;save();show("calendar");}
     class CalendarGrid extends View{
-        final long first;final int days,hourDp,headerDp;final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);final float gutter;float downX,downY;boolean moved;
-        CalendarGrid(long first,int days,int hourDp){super(WatchActivity.this);this.first=first;this.days=days;this.hourDp=hourDp;headerDp=days==7?23:7;gutter=dp(35);setContentDescription("Saat eksenli takvim. Kayıt veya boş zaman seçmek için dokun.");setClickable(true);}
+        final long first;final int days,hourDp,headerDp;final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);final float gutter;float downX,downY,clickX,clickY;boolean moved,coordinateClick;
+        CalendarGrid(long first,int days,int hourDp){super(WatchActivity.this);this.first=first;this.days=days;this.hourDp=hourDp;headerDp=days==7?23:7;gutter=dp(35);setContentDescription("Saat eksenli takvim. Erişilebilir kayıt listesi için çift dokun.");setClickable(true);setFocusable(true);}
         float gridY(long time,long a,long b){return dp(headerDp)+Math.max(0,Math.min(1f,(float)(time-a)/(b-a)))*dp(hourDp*24);}
         float colWidth(){return Math.max(1,(getWidth()-gutter)/days);}
         float left(int col){return gutter+col*colWidth();}
@@ -473,10 +599,10 @@ public class WatchActivity extends Activity {
                 case MotionEvent.ACTION_DOWN:downX=e.getX();downY=e.getY();moved=false;return true;
                 case MotionEvent.ACTION_MOVE:if(Math.abs(e.getX()-downX)>ViewConfiguration.get(WatchActivity.this).getScaledTouchSlop()||Math.abs(e.getY()-downY)>ViewConfiguration.get(WatchActivity.this).getScaledTouchSlop())moved=true;return true;
                 case MotionEvent.ACTION_CANCEL:moved=true;return true;
-                case MotionEvent.ACTION_UP:if(!moved){performClick();tap(e.getX(),e.getY());}return true;
+                case MotionEvent.ACTION_UP:if(!moved){clickX=e.getX();clickY=e.getY();coordinateClick=true;try{performClick();}finally{coordinateClick=false;}}return true;
             }return true;
         }
-        @Override public boolean performClick(){super.performClick();return true;}
+        @Override public boolean performClick(){super.performClick();if(coordinateClick)tap(clickX,clickY);else show("history");return true;}
         void tap(float x,float y){
             if(x<gutter||x>=getWidth())return;int col=Math.max(0,Math.min(days-1,(int)((x-gutter)/colWidth())));long a=shiftDay(first,col),b=shiftDay(a,1);
             
@@ -691,9 +817,9 @@ public class WatchActivity extends Activity {
     void showEntry(){
         boolean activeDraft=isActiveEntry();
         
-        button(name(catIndex(entryCat)),color(catIndex(entryCat)),true,()->new AlertDialog.Builder(this).setTitle("Görev").setSingleChoiceItems(NAMES,catIndex(entryCat),(d,i)->{entryCat=catIds[i];d.dismiss();show("entry");}).setNegativeButton("İptal",null).show());
         if(activeDraft)entryActions();
         else if(entryId!=null)add(deleteAction(),-2,5);
+        button(name(catIndex(entryCat)),color(catIndex(entryCat)),true,()->new AlertDialog.Builder(this).setTitle("Görev").setSingleChoiceItems(NAMES,catIndex(entryCat),(d,i)->{entryCat=catIds[i];d.dismiss();show("entry");}).setNegativeButton("İptal",null).show());
         entryStartView=action("",ACCENT,false,()->editClock(true));add(entryStartView,-2,5);taskShortcuts(true);
         entryEndView=action("",ACCENT,false,()->editClock(false));add(entryEndView,-2,5);
         if(activeDraft){
@@ -718,10 +844,9 @@ public class WatchActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Not").setView(note)
                 .setNegativeButton("İptal",null)
                 .setNeutralButton("Sesle",(d,w)->voiceNote("entry"))
-                .setPositiveButton("Kaydet",(d,w)->{
+                .setPositiveButton("Uygula",(d,w)->{
                     entryNote=note.getText().toString();
-                    saveCurrentEntry();
-                    if(page.equals("entry"))show("entry");
+                    show("entry");
                 }).show();
     }
     long adjustedClockTime(){
@@ -803,6 +928,9 @@ public class WatchActivity extends Activity {
     long lastCalendarMinute=-1;
     void refresh(){
         long now=System.currentTimeMillis();
+        if(undoView!=null&&android.os.SystemClock.elapsedRealtime()>=undoUntil){
+            undoLogs=null;undoView.setVisibility(View.GONE);undoView=null;
+        }
         if(live!=null){
             String value=active>=0?fmt(now-started):"00:00:00";
             if(!value.contentEquals(live.getText()))live.setText(value);
@@ -838,12 +966,19 @@ public class WatchActivity extends Activity {
     void startSync(){updateSyncStatus("Eşitleme kuyruğunda");WatchSync.catchUp(this);WatchSync.kick(this,true,true);toast("Eşitleme isteği gönderildi.");}
     boolean isEditing(){return page.equals("entry")||page.equals("adjust");}
     void syncChanged(){
+        String before=trackingSignature();
         load();
-        if(!isEditing()&&!page.equals("vibration"))show(page);
+        boolean changed=!before.equals(trackingSignature());
+        if(undoLogs!=null&&undoUntil>0&&!undoExpected.equals(trackingSignature())){undoLogs=null;if(undoView!=null){undoView.setVisibility(View.GONE);undoView=null;}}
+        if(isEditing()){
+            if(page.equals("entry")&&changed)updateEntry();
+        }else if(!page.equals("vibration")){
+            if(changed)show(page);else updateSyncStatus(syncStatus);
+        }
     }
     void exportJson(){try{export=snapshot().toString();Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE,"weartracker-watch.json");startActivityForResult(i,90);}catch(Exception e){Toast.makeText(this,"Dosya seçici bulunamadı",Toast.LENGTH_LONG).show();}}
     @Override protected void onActivityResult(int req,int result,Intent data){super.onActivityResult(req,result,data);if(req==91){load();String target=voiceTarget;voiceTarget="";if(result==RESULT_OK&&data!=null){java.util.ArrayList<String> words=data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);if(words!=null&&!words.isEmpty()){String n=words.get(0);if(n.length()>250)n=n.substring(0,250);if(target.equals("active")&&active==voiceCat&&started==voiceStart&&active>=0){activeNote=n;save();show("home");}else if(target.equals("entry")&&page.equals("entry")){entryNote=n;show("entry");}else toast("Kayıt değişti; not eklenmedi.");}}return;}if(req==90&&result==RESULT_OK&&data!=null&&export!=null){try(OutputStream out=getContentResolver().openOutputStream(data.getData())){if(out==null)throw new IllegalStateException();out.write(export.getBytes(StandardCharsets.UTF_8));Toast.makeText(this,"Yedek kaydedildi",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"Yedek kaydedilemedi",Toast.LENGTH_LONG).show();}}}
     @Override public boolean dispatchGenericMotionEvent(MotionEvent e){if(scroll!=null&&e.getAction()==MotionEvent.ACTION_SCROLL&&e.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER)){float delta=e.getAxisValue(MotionEvent.AXIS_SCROLL);if(delta!=0){if(page.equals("adjust")){rotaryRemainder-=delta;int steps=(int)rotaryRemainder;if(steps!=0){rotaryRemainder-=steps;long at=android.os.SystemClock.elapsedRealtime();rotaryStreak=at-lastRotary<140?Math.min(12,rotaryStreak+1):0;lastRotary=at;int multiplier=adjustClock?(rotaryStreak>=7?15:rotaryStreak>=3?5:1):1;changeDraft(Math.max(-5,Math.min(5,steps))*multiplier);}return true;}scroll.scrollBy(0,Math.round(-delta*ViewConfiguration.get(this).getScaledVerticalScrollFactor()));return true;}}return super.dispatchGenericMotionEvent(e);}
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);if(!page.equals("entry")&&!page.equals("adjust"))show("home");}
-    @Override public void onBackPressed(){if(page.equals("adjust"))show(adjustReturn);else if(page.equals("entry"))show(entryReturn);else if(page.equals("vibration"))show("settings");else if(!page.equals("home"))show("home");else super.onBackPressed();}
+    @Override public void onBackPressed(){if(page.equals("adjust"))leaveEditor(adjustReturn,false);else if(page.equals("entry"))leaveEditor(entryReturn,true);else if(page.equals("vibration"))show("settings");else if(!page.equals("home"))show("home");else super.onBackPressed();}
 }
