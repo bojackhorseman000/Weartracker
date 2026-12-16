@@ -14,6 +14,11 @@ final class PhoneStore {
         JSONObject link=focus.optJSONObject("link"),active=after.optJSONObject("active");
         if(link!=null&&(active==null||!link.optString("cat").equals(active.optString("cat"))||link.optLong("start")!=active.optLong("start")))focus.put("link",JSONObject.NULL);
     }
+    // Keep the edit check and write under the same lock as incoming watch changes.
+    static synchronized String saveEntry(Context c,String raw,String baseRaw)throws Exception{
+        if(!read(c).equals(baseRaw))return "stale";
+        return saveUi(c,raw,baseRaw);
+    }
     static synchronized String saveUi(Context c,String raw,String baseRaw)throws Exception{
         JSONObject ui=new JSONObject(raw);MergeEngine.projection(ui);
         String current=read(c);JSONObject existing=current.isEmpty()?null:new JSONObject(current);

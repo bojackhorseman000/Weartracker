@@ -37,6 +37,19 @@ public class MergeEngineTest {
         JSONObject base=state(new JSONArray(),active("a",100)),local=state(new JSONArray().put(log("w","a",100,200)),active("b",200)),ack=state(new JSONArray().put(log("p","b",10,50)),active("a",100));
         JSONObject m=MergeEngine.merge(local,ack,base,NOW);assertEquals("b",m.getJSONObject("active").getString("cat"));assertEquals(2,m.getJSONArray("logs").length());
     }
+    @Test public void discardOnEitherDeviceDoesNotCreateAnInterval()throws Exception{
+        JSONObject base=state(new JSONArray(),active("a",100));
+        JSONObject deleted=state(new JSONArray(),null);
+        JSONObject unchanged=state(new JSONArray().put(log("prior","b",10,50)),active("a",100));
+        for(JSONObject result:new JSONObject[]{
+                MergeEngine.merge(deleted,unchanged,base,NOW),
+                MergeEngine.merge(unchanged,deleted,base,NOW)}){
+            assertTrue(result.isNull("active"));
+            assertEquals(1,result.getJSONArray("logs").length());
+            assertEquals("prior",result.getJSONArray("logs").getJSONObject(0).getString("id"));
+            assertEquals(0,result.getJSONArray("conflicts").length());
+        }
+    }
     @Test public void archivePersistsWithoutChangingTimeline()throws Exception{
         JSONObject p=state(new JSONArray().put(log("p","a",100,300)),null),w=state(new JSONArray().put(log("w","b",150,200)),null);
         JSONObject m=MergeEngine.merge(p,w,null,NOW),next=MergeEngine.merge(m,MergeEngine.projection(m),MergeEngine.projection(m),NOW);

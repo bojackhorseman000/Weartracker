@@ -41,6 +41,27 @@ assert.throws(()=>run("editEntry('active','c1',n-180000,null,'',n)"),/çakışı
 assert.equal(run("d.active.cat"),'c2');
 console.log('Active record edits, open ends, notes, completion and collision tests passed.');
 
+run("d=defaults();d.logs=[{id:'old',cat:'c0',start:n-360000,end:n-300000},{id:'recent',cat:'c1',start:n-120000,end:n-55001}]");
+assert.equal(run("previousLogEnd(occupiedForEntry(null,n),n,false)"),run("n-55001"));
+assert.equal(run("entryTimeProblem(null,n-55001,n,n)"),'');
+assert.match(run("entryTimeProblem(null,n-55002,n,n)"),/çakışıyor/);
+run("var mockLogFields={logStart:{value:''},logEnd:{value:''}};var oldGetter=document.getElementById;document.getElementById=id=>mockLogFields[id]||oldGetter(id);setLogTime('logStart',n-55001);setLogTime('logEnd',n)");
+assert.equal(run("getLogTime('logStart')"),run("n-55001"));
+assert.equal(run("getLogTime('logEnd')"),run("n"));
+assert.equal(run("entryTimeProblem(null,getLogTime('logStart'),getLogTime('logEnd'),n)"),'');
+run("document.getElementById=oldGetter;d.active={cat:'c6',start:n-30000}");
+assert.equal(run("latestLogGap(occupiedForEntry(null,n),n-120000,n,300000).start"),run("n-55001"));
+assert.equal(run("latestLogGap(occupiedForEntry(null,n),n-120000,n,300000).end"),run("n-30000"));
+assert.equal(run("latestLogGap(occupiedForEntry(null,n),n-30000,n,300000)"),null);
+assert.equal(run("previousLogEnd(occupiedForEntry('recent',n),n,false)"),run("n-300000"));
+assert.equal(run("previousLogEnd(occupiedForEntry(null,n),n-55001,false)"),null);
+run("editLog='active';originalLog={...d.active}");
+assert.equal(run("loggedRecordChanged()"),false);
+run("d.active={cat:'c1',start:n-20000}");
+assert.equal(run("loggedRecordChanged()"),true);
+run("editLog=null;originalLog=null");
+console.log('Last-record shortcut, exact timestamp preservation and conflict-free gap selection passed.');
+
 run("d=defaults();d.logs=[{id:'a',cat:'c0',start:n-120000,end:n-60000},{id:'b',cat:'c1',start:n-60000,end:n+60000}];d.active=null");
 assert.equal(run("sum(totals(n-180000,n+120000,n))"),120000);
 assert.equal(run("totals(n-180000,n+120000,n).find(c=>c.id==='c1').ms"),60000);
@@ -116,3 +137,49 @@ assert.equal(run("d.logs.length"),2);
 console.log('Concurrent active transition, duplicate record and retry receipt checks passed.');
 
 assert.ok(html.includes('ar.push(reportColor(c.color)')&&html.includes('bar.style.background=reportColor(c.color)'));
+
+// Deleting is different from stopping. Never turn the discarded time into a log.
+run(`
+  d=defaults(); d.focus.settings.track=true; focusStart(n-12000);
+  d.logs=[{id:'past',cat:'c0',start:n-120000,end:n-60000,note:'keep'}];
+  editLog='active';originalLog={...d.active};
+  var beforeDelete=JSON.stringify(d);
+  localStorage.setItem=()=>{throw Error('full')};
+`);
+assert.throws(()=>run("commitEntry(true)"),/kaydedilemedi/);
+assert.equal(run("JSON.stringify(d)"),run("beforeDelete"));
+assert.equal(run("focusOwn()"),true);
+run("localStorage.setItem=()=>{};commitEntry(true)");
+assert.equal(run("d.active"),null);
+assert.equal(run("d.focus.link"),null);
+assert.equal(run("d.focus.status"),'running');
+run("focusAdvance(n+30*MIN,false)");
+assert.equal(run("d.logs.length"),1);
+assert.equal(run("d.logs[0].note"),'keep');
+assert.throws(()=>run("commitEntry(true)"),/değişti/);
+run("editLog='past';originalLog={...d.logs[0]};d.logs[0].note='changed'");
+assert.throws(()=>run("commitEntry(true)"),/değişti/);
+run("originalLog={...d.logs[0]};d.active={cat:'c2',start:n-3000};commitEntry(true)");
+assert.equal(run("d.logs.length"),0);
+assert.equal(run("d.active.cat"),'c2');
+assert.throws(()=>run("validate({...d,logs:[{id:'active',cat:'c1',start:n-60000,end:n-50000}]})"),/Geçersiz/);
+console.log('Deletion, focus unlinking, failed persistence and stale editor checks passed.');
+
+run(`
+  d=defaults();d.active={cat:'c6',start:n-50000,note:''};
+  editLog='active';originalLog={...d.active};nativeBase=JSON.stringify(d);
+  var disk=nativeBase;
+  globalThis.AndroidBridge={
+    readTracking:()=>disk,
+    saveTracking:()=>{throw Error('unexpected unguarded write')},
+    saveEntry:()=> 'stale'
+  };
+`);
+assert.throws(()=>run("commitEntry(true)"),/kaydedilemedi/);
+assert.equal(run("d.active.cat"),'c6');
+run("disk=JSON.stringify({...d,active:{cat:'c0',start:n-3000,note:'remote'}})");
+assert.throws(()=>run("commitEntry(true)"),/değişti/);
+assert.equal(run("d.active.note"),'remote');
+assert.equal(run("d.logs.length"),0);
+run("delete globalThis.AndroidBridge;nativeBase='';editLog=null;originalLog=null");
+console.log('Concurrent watch replacement and compare-before-save checks passed.');

@@ -29,7 +29,7 @@ final class WatchSync {
         JSONArray archive=s.optJSONArray("conflicts");if(archive!=null&&archive.length()>0)out.put("conflicts",archive);
         return out;
     }
-    static void status(Context c,String message){queue(c).edit().putString("status",message).apply();if(visible!=null){visible.syncStatus=message;if(visible.page.equals("settings"))visible.show("settings");}}
+    static void status(Context c,String message){queue(c).edit().putString("status",message).apply();if(visible!=null)visible.updateSyncStatus(message);}
     static void kick(Context ctx,boolean manual,boolean force){
         Context c=ctx.getApplicationContext();if(Looper.myLooper()!=Looper.getMainLooper()){main.post(()->kick(c,manual,force));return;}
         try{

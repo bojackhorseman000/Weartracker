@@ -78,6 +78,10 @@ public class MainActivity extends Activity {
     }
     final class Bridge {
         @JavascriptInterface public String readTracking(){return PhoneStore.read(MainActivity.this);}
+        @JavascriptInterface public String saveEntry(String state,String base){
+            try{return PhoneStore.saveEntry(MainActivity.this,state,base);}
+            catch(Exception ex){android.util.Log.e("WearTracker","Entry save",ex);return "";}
+        }
         @JavascriptInterface public String saveTracking(String state,String base){try{return PhoneStore.saveUi(MainActivity.this,state,base);}catch(Exception ex){android.util.Log.e("WearTracker","Native save",ex);return "";}}
         @JavascriptInterface public void requestTrackingSync(){PhoneStore.signal(MainActivity.this);PhoneSyncService.catchUp(getApplicationContext());}
         @JavascriptInterface public void focusAwake(boolean enabled) { runOnUiThread(() -> {
@@ -119,5 +123,8 @@ public class MainActivity extends Activity {
         } catch(Exception e) { pendingExport = null; message("Dosya işlemi başarısız."); }
     }
     private void message(String text) { Toast.makeText(this,text,Toast.LENGTH_SHORT).show(); }
-    @Override public void onBackPressed() { web.evaluateJavascript("document.querySelector('dialog[open]') ? (document.querySelector('dialog[open]').close(), true) : false", value -> { if (!"true".equals(value)) super.onBackPressed(); }); }
+    @Override public void onBackPressed() {
+        web.evaluateJavascript("typeof window.handleBack==='function' ? window.handleBack() : false",
+                value -> { if (!"true".equals(value)) super.onBackPressed(); });
+    }
 }
